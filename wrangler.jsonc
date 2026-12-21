@@ -4,5 +4,13 @@
   "compatibility_date": "2025-01-01",
   "assets": {
     "directory": "./"
-  }
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "healthcare-bills-db",
+      "database_id": "এখানে-তোমার-পুরো-database-id-পেস্ট-করো"
+    }
+  ]
 }
+
