@@ -1,3 +1,10 @@
+/**
+ * HEALTH CARE Diagnostic Centre — Universal Cloudflare Workers + D1 Backend
+ * Supports BOTH (/api/health, /api/receipts/:id) AND (/api/receipts?action=health, /api/receipts?id=:id)
+ * Upload to GitHub root folder as: worker.js
+ * Developed by Asmamul (@asmamul.07)
+ */
+
 const CORS_HEADERS = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Methods": "GET, POST, PUT, DELETE, OPTIONS",
@@ -74,24 +81,36 @@ export default {
 
     const url = new URL(request.url);
     const pathname = url.pathname.replace(/\/+$/, "");
-
-    if (pathname !== "/api/receipts") {
-      return new Response("Not Found", { status: 404 });
-    }
-
     const action = (url.searchParams.get("action") || "").trim().toLowerCase();
 
-    if (request.method === "GET" && action === "health") {
+    // 1. Health check: supports BOTH /api/health AND /api/receipts?action=health
+    if (request.method === "GET" && (pathname === "/api/health" || (pathname === "/api/receipts" && action === "health"))) {
       if (!env || !env.DB) {
-        return jsonResponse({ ok: false, database: "unbound" }, 200);
+        return jsonResponse({
+          ok: false,
+          database: "unbound",
+          message: "Cloudflare D1 binding 'DB' is not configured yet."
+        }, 200);
       }
       try {
         await ensureSchema(env.DB);
         const countRow = await env.DB.prepare("SELECT COUNT(*) as total FROM receipts").first();
-        return jsonResponse({ ok: true, database: "connected", total_receipts: countRow ? countRow.total : 0 }, 200);
+        return jsonResponse({
+          ok: true,
+          database: "connected",
+          total_receipts: countRow ? countRow.total : 0
+        }, 200);
       } catch (err) {
         return jsonResponse({ ok: false, database: "error", message: err.message }, 500);
       }
+    }
+
+    // Check if request is for /api/receipts or /api/receipts/:id
+    const idMatch = pathname.match(/^\/api\/receipts\/(\d+)$/);
+    const isReceiptsRoot = pathname === "/api/receipts";
+
+    if (!isReceiptsRoot && !idMatch) {
+      return new Response("Not Found", { status: 404 });
     }
 
     if (!env || !env.DB) {
@@ -101,16 +120,22 @@ export default {
     try {
       await ensureSchema(env.DB);
 
-      if (request.method === "GET") {
-        const idParam = url.searchParams.get("id");
-        if (idParam) {
-          const id = Number(idParam);
-          if (!Number.isInteger(id) || id <= 0) return jsonResponse({ error: "Invalid receipt ID." }, 400);
-          const row = await env.DB.prepare("SELECT * FROM receipts WHERE id = ?").bind(id).first();
-          if (!row) return jsonResponse({ error: "Receipt not found." }, 404);
-          return jsonResponse({ receipt: row });
-        }
+      const pathId = idMatch ? Number(idMatch[1]) : null;
+      const queryId = url.searchParams.get("id") ? Number(url.searchParams.get("id")) : null;
+      const targetId = pathId || queryId;
 
+      // GET /api/receipts/:id OR GET /api/receipts?id=123
+      if (request.method === "GET" && targetId) {
+        if (!Number.isInteger(targetId) || targetId <= 0) {
+          return jsonResponse({ error: "Invalid receipt ID." }, 400);
+        }
+        const row = await env.DB.prepare("SELECT * FROM receipts WHERE id = ?").bind(targetId).first();
+        if (!row) return jsonResponse({ error: "Receipt not found." }, 404);
+        return jsonResponse({ receipt: row });
+      }
+
+      // GET /api/receipts (list + stats)
+      if (request.method === "GET" && isReceiptsRoot) {
         const search = (url.searchParams.get("search") || "").trim();
         const status = (url.searchParams.get("status") || "ALL").toUpperCase().trim();
         const date = (url.searchParams.get("date") || "").trim();
@@ -165,7 +190,8 @@ export default {
         });
       }
 
-      if (request.method === "POST") {
+      // POST /api/receipts
+      if (request.method === "POST" && isReceiptsRoot) {
         const body = await request.json();
         const patient_name = String(body.patient_name || "").trim();
         const exam_name = String(body.exam_name || "").trim();
@@ -204,9 +230,10 @@ export default {
         return jsonResponse({ message: "Receipt saved successfully.", receipt: saved }, 201);
       }
 
+      // PUT /api/receipts/:id OR PUT /api/receipts?id=123
       if (request.method === "PUT") {
         const body = await request.json();
-        const id = Number(url.searchParams.get("id") || body.id);
+        const id = targetId || Number(body.id);
         if (!Number.isInteger(id) || id <= 0) return jsonResponse({ error: "Invalid receipt ID." }, 400);
 
         const existing = await env.DB.prepare("SELECT * FROM receipts WHERE id = ?").bind(id).first();
@@ -237,12 +264,12 @@ export default {
         return jsonResponse({ message: "Receipt updated successfully.", receipt: updated });
       }
 
+      // DELETE /api/receipts/:id OR DELETE /api/receipts?id=123
       if (request.method === "DELETE") {
-        const id = Number(url.searchParams.get("id"));
-        if (!Number.isInteger(id) || id <= 0) return jsonResponse({ error: "Invalid receipt ID." }, 400);
-        const res = await env.DB.prepare("DELETE FROM receipts WHERE id = ?").bind(id).run();
+        if (!Number.isInteger(targetId) || targetId <= 0) return jsonResponse({ error: "Invalid receipt ID." }, 400);
+        const res = await env.DB.prepare("DELETE FROM receipts WHERE id = ?").bind(targetId).run();
         if (!res.meta || res.meta.changes === 0) return jsonResponse({ error: "Receipt not found." }, 404);
-        return jsonResponse({ message: "Receipt deleted successfully.", id });
+        return jsonResponse({ message: "Receipt deleted successfully.", id: targetId });
       }
 
       return jsonResponse({ error: "Method not allowed." }, 405);
