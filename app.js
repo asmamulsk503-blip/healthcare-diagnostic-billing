@@ -1,452 +1,454 @@
 /**
- * HEALTH CARE Diagnostic Centre — Full-Stack Billing & Direct Print App (v2.0)
- * Backend: Cloudflare Pages Functions + Cloudflare D1 (with automatic LocalStorage fallback)
- * Developed by Asmamul (@asmamul.07)
+ * HEALTH CARE Diagnostic Centre — Pro Max Clinical Billing Engine
+ * Architected & Developed by Asmamul (@asmamul.07) | g.dev/asmamul
  */
 
-const LOCAL_KEY = "hcdc_receipts_local_v2";
-const THEME_KEY = "hcdc_theme_v2";
+const LOCAL_STORAGE_KEY = "hcdc_promax_receipts_v3";
+const STAFF_STORAGE_KEY = "hcdc_last_billed_by";
 
 const state = {
-  mode: "checking", // "cloud" | "local"
+  isLiveDb: false,
   receipts: [],
   nextSeq: 1,
-  manualTotalEdited: false,
-  manualStatusEdited: false
+  lastQrText: ""
 };
 
-const el = (id) => document.getElementById(id);
-
-const formFields = [
-  "receipt_no",
-  "receipt_date",
-  "patient_name",
-  "gender",
-  "age",
-  "mobile_number",
-  "patient_address",
-  "exam_name",
-  "exam_date",
-  "doctor_name",
-  "referring_doctor",
-  "examination_fee",
-  "total_amount",
-  "paid_amount",
-  "due_amount",
-  "payment_status"
-];
+const $ = (id) => document.getElementById(id);
 
 function todayISO() {
   const now = new Date();
-  const y = now.getFullYear();
-  const m = String(now.getMonth() + 1).padStart(2, "0");
-  const d = String(now.getDate()).padStart(2, "0");
-  return `${y}-${m}-${d}`;
+  const offset = now.getTimezoneOffset() * 60000;
+  return new Date(now.getTime() - offset).toISOString().slice(0, 10);
 }
 
-function formatDisplayDate(iso) {
-  if (!iso) return "";
-  const parts = iso.split("-");
+function currentTime12h() {
+  return new Date().toLocaleTimeString("en-IN", {
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: true
+  }).toUpperCase();
+}
+
+function formatDateDisplay(iso) {
+  if (!iso) return "—";
+  const parts = String(iso).split("-");
   if (parts.length !== 3) return iso;
-  return `${parts[2]}/${parts[1]}/${parts[0]}`;
+  const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  const mIdx = Math.max(0, Math.min(11, parseInt(parts[1], 10) - 1));
+  return `${parts[2]} ${months[mIdx]} ${parts[0]}`;
 }
 
-function formatMoney(num) {
-  const n = Number(num) || 0;
-  return n.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+function formatMoney(n) {
+  const num = Number(n);
+  return (Number.isFinite(num) ? num : 0).toFixed(2);
 }
 
-function generateReceiptNo(seq) {
-  const yr = new Date().getFullYear();
-  return `HCDC-${yr}-${String(seq).padStart(4, "0")}`;
+function formatINR(n) {
+  const num = Number(n) || 0;
+  return `₹${num.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }
 
-function showToast(msg, isError = false) {
-  const toast = el("toast");
+function showToast(msg) {
+  const toast = $("toast");
   toast.textContent = msg;
-  toast.style.background = isError ? "#991b1b" : "#0f172a";
-  toast.hidden = false;
-  clearTimeout(showToast._timer);
-  showToast._timer = setTimeout(() => {
-    toast.hidden = true;
-  }, 3200);
+  toast.classList.add("show");
+  clearTimeout(toast._timer);
+  toast._timer = setTimeout(() => toast.classList.remove("show"), 2900);
 }
 
-function escapeHtml(str) {
-  return String(str ?? "")
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#39;");
+function numberToIndianWords(amount) {
+  const num = Math.round(Number(amount) || 0);
+  if (num <= 0) return "Rupees Zero only";
+
+  const ones = ["", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine",
+    "Ten", "Eleven", "Twelve", "Thirteen", "Fourteen", "Fifteen", "Sixteen", "Seventeen", "Eighteen", "Nineteen"];
+  const tens = ["", "", "Twenty", "Thirty", "Forty", "Fifty", "Sixty", "Seventy", "Eighty", "Ninety"];
+
+  const twoDigits = (n) => (n < 20 ? ones[n] : tens[Math.floor(n / 10)] + (n % 10 ? " " + ones[n % 10] : ""));
+  const threeDigits = (n) => (n < 100 ? twoDigits(n) : ones[Math.floor(n / 100)] + " Hundred" + (n % 100 ? " " + twoDigits(n % 100) : ""));
+
+  let n = num;
+  const parts = [];
+  const crore = Math.floor(n / 10000000); n %= 10000000;
+  const lakh = Math.floor(n / 100000); n %= 100000;
+  const thousand = Math.floor(n / 1000); n %= 1000;
+
+  if (crore) parts.push(`${twoDigits(crore)} Crore`);
+  if (lakh) parts.push(`${twoDigits(lakh)} Lakh`);
+  if (thousand) parts.push(`${twoDigits(thousand)} Thousand`);
+  if (n) parts.push(threeDigits(n));
+
+  return `Rupees ${parts.join(" ")} only`;
 }
 
-/* ================= THEME TOGGLE ================= */
-function initTheme() {
-  const saved = localStorage.getItem(THEME_KEY) || "light";
-  applyTheme(saved);
+// =========================================
+// DYNAMIC TEST ROWS
+// =========================================
+function addTestRow(name = "", reportOn = "", charge = "", category = "DIAGNOSTIC") {
+  const container = $("testRowsContainer");
+  const row = document.createElement("div");
+  row.className = "test-row";
+  row.dataset.category = category || "DIAGNOSTIC";
+  const defaultReportDate = reportOn || $("receiptDate").value || todayISO();
+
+  row.innerHTML = `
+    <span class="test-idx">1</span>
+    <input type="text" class="row-name" placeholder="Investigation / Test Name" value="${escapeAttr(name)}" />
+    <input type="date" class="row-date" value="${escapeAttr(defaultReportDate)}" title="Report Delivery Date" />
+    <input type="number" class="row-charge mono-input" min="0" step="0.01" placeholder="Fee" value="${charge !== "" ? escapeAttr(charge) : ""}" />
+    <button type="button" class="remove-row-btn" title="Remove row">×</button>
+  `;
+
+  row.querySelector(".remove-row-btn").addEventListener("click", () => {
+    if (container.children.length <= 1) {
+      row.querySelector(".row-name").value = "";
+      row.querySelector(".row-charge").value = "";
+    } else {
+      row.remove();
+    }
+    renumberTestRows();
+    recalculateTotals();
+  });
+
+  row.querySelectorAll("input").forEach((inp) => {
+    inp.addEventListener("input", () => recalculateTotals());
+  });
+
+  container.appendChild(row);
+  renumberTestRows();
+  recalculateTotals();
 }
 
-function applyTheme(theme) {
-  document.documentElement.setAttribute("data-theme", theme);
-  el("themeIcon").textContent = theme === "dark" ? "☀️" : "🌙";
-  localStorage.setItem(THEME_KEY, theme);
+function renumberTestRows() {
+  const rows = $("testRowsContainer").querySelectorAll(".test-row");
+  rows.forEach((row, idx) => {
+    row.querySelector(".test-idx").textContent = `${idx + 1}.`;
+  });
 }
 
-/* ================= LIVE PREVIEW & CALCULATIONS ================= */
-function recalculateAmounts() {
-  const fee = Math.max(0, Number(el("examination_fee").value) || 0);
-  if (!state.manualTotalEdited) {
-    el("total_amount").value = fee ? fee : "";
-  }
-  const total = Math.max(0, Number(el("total_amount").value) || 0);
-  const paid = Math.max(0, Number(el("paid_amount").value) || 0);
-  const due = Math.max(0, Math.round((total - paid) * 100) / 100);
-  el("due_amount").value = due;
-
-  if (!state.manualStatusEdited) {
-    el("payment_status").value = due <= 0 && total > 0 ? "PAID" : "PENDING";
-  }
-  syncPreview();
+function getTestItemsFromForm() {
+  const rows = $("testRowsContainer").querySelectorAll(".test-row");
+  const items = [];
+  rows.forEach((row) => {
+    const name = row.querySelector(".row-name").value.trim();
+    const report_on = row.querySelector(".row-date").value || $("receiptDate").value || todayISO();
+    const charge = Math.max(0, Number(row.querySelector(".row-charge").value) || 0);
+    const category = row.dataset.category || "DIAGNOSTIC";
+    if (name || charge > 0) {
+      items.push({ name: name || "Diagnostic Test", category, report_on, charge: Math.round(charge * 100) / 100 });
+    }
+  });
+  return items;
 }
 
-function syncPreview() {
-  el("pv_receipt_no").textContent = el("receipt_no").value.trim() || "";
-  el("pv_receipt_date").textContent = formatDisplayDate(el("receipt_date").value);
-  el("pv_patient_name").textContent = el("patient_name").value.trim();
-  el("pv_gender").textContent = el("gender").value;
-  el("pv_age").textContent = el("age").value.trim();
-  el("pv_mobile_number").textContent = el("mobile_number").value.trim();
-  el("pv_patient_address").textContent = el("patient_address").value.trim();
-
-  el("pv_exam_name").textContent = el("exam_name").value.trim();
-  el("pv_exam_date").textContent = formatDisplayDate(el("exam_date").value);
-  el("pv_doctor_name").textContent = el("doctor_name").value.trim();
-  el("pv_referring_doctor").textContent = el("referring_doctor").value.trim();
-
-  const fee = Number(el("examination_fee").value) || 0;
-  const total = Number(el("total_amount").value) || 0;
-  const paid = Number(el("paid_amount").value) || 0;
-  const due = Math.max(0, Math.round((total - paid) * 100) / 100);
-
-  el("pv_examination_fee").textContent = formatMoney(fee);
-  el("pv_total_amount").textContent = formatMoney(total);
-  el("pv_paid_amount").textContent = formatMoney(paid);
-  el("pv_due_amount").textContent = formatMoney(due);
-
-  const status = el("payment_status").value || "PENDING";
-  const statusPill = el("pv_payment_status");
-  statusPill.textContent = status;
-  statusPill.classList.toggle("is-paid", status === "PAID");
-  statusPill.classList.toggle("is-pending", status !== "PAID");
-}
-
-function collectFormData() {
-  return {
-    receipt_no: el("receipt_no").value.trim(),
-    receipt_date: el("receipt_date").value || todayISO(),
-    patient_name: el("patient_name").value.trim(),
-    gender: el("gender").value,
-    age: el("age").value.trim(),
-    mobile_number: el("mobile_number").value.trim(),
-    patient_address: el("patient_address").value.trim(),
-    exam_name: el("exam_name").value.trim(),
-    exam_date: el("exam_date").value || el("receipt_date").value || todayISO(),
-    doctor_name: el("doctor_name").value.trim(),
-    referring_doctor: el("referring_doctor").value.trim(),
-    examination_fee: Number(el("examination_fee").value) || 0,
-    total_amount: Number(el("total_amount").value) || 0,
-    paid_amount: Number(el("paid_amount").value) || 0,
-    due_amount: Number(el("due_amount").value) || 0,
-    payment_status: el("payment_status").value
-  };
-}
-
-function resetForm(keepReceiptSeq = true) {
-  el("receiptForm").reset();
-  el("editingId").value = "";
-  el("formHeading").textContent = "Create New Bill Receipt";
-  el("saveAndPrintBtn").textContent = "🖨️ Save & Print Bill";
-  el("saveOnlyBtn").textContent = "💾 Save Only";
-  state.manualTotalEdited = false;
-  state.manualStatusEdited = false;
-
-  const today = todayISO();
-  el("receipt_date").value = today;
-  el("exam_date").value = today;
-  el("due_amount").value = "0";
-  el("payment_status").value = "PENDING";
-  if (keepReceiptSeq) {
-    el("receipt_no").value = generateReceiptNo(state.nextSeq);
-  }
-  syncPreview();
-}
-
-function loadReceiptIntoForm(rec, isEditing = true) {
-  el("editingId").value = isEditing ? String(rec.id) : "";
-  el("formHeading").textContent = isEditing ? `Editing Receipt: ${rec.receipt_no}` : "Create New Bill Receipt";
-  el("saveAndPrintBtn").textContent = isEditing ? "🖨️ Update & Print Bill" : "🖨️ Save & Print Bill";
-  el("saveOnlyBtn").textContent = isEditing ? "💾 Update Only" : "💾 Save Only";
-
-  state.manualTotalEdited = true;
-  state.manualStatusEdited = true;
-
-  el("receipt_no").value = rec.receipt_no || "";
-  el("receipt_date").value = rec.receipt_date || todayISO();
-  el("patient_name").value = rec.patient_name || "";
-  el("gender").value = rec.gender || "";
-  el("age").value = rec.age || "";
-  el("mobile_number").value = rec.mobile_number || "";
-  el("patient_address").value = rec.patient_address || "";
-  el("exam_name").value = rec.exam_name || "";
-  el("exam_date").value = rec.exam_date || rec.receipt_date || todayISO();
-  el("doctor_name").value = rec.doctor_name || "";
-  el("referring_doctor").value = rec.referring_doctor || "";
-  el("examination_fee").value = rec.examination_fee ?? 0;
-  el("total_amount").value = rec.total_amount ?? 0;
-  el("paid_amount").value = rec.paid_amount ?? 0;
-  el("due_amount").value = rec.due_amount ?? 0;
-  el("payment_status").value = rec.payment_status || "PENDING";
-
-  syncPreview();
-  window.scrollTo({ top: 0, behavior: "smooth" });
-}
-
-/* ================= WHATSAPP SHARE ================= */
-function shareReceiptOnWhatsApp(rec) {
-  const data = rec || collectFormData();
-  if (!data.patient_name) {
-    showToast("Enter Patient Name first to share receipt.", true);
+function setTestItemsInForm(items) {
+  const container = $("testRowsContainer");
+  container.innerHTML = "";
+  if (!items || items.length === 0) {
+    addTestRow("", $("receiptDate").value || todayISO(), "");
     return;
   }
-  const phoneDigits = String(data.mobile_number || "").replace(/\D/g, "");
-  const waPhone = phoneDigits.length === 10 ? `91${phoneDigits}` : phoneDigits;
-
-  const lines = [
-    "*HEALTH CARE Diagnostic Centre*",
-    "Rejinagar, Murshidabad (Near Traffic More)",
-    "------------------------------",
-    `*Receipt No.:* ${data.receipt_no}`,
-    `*Date:* ${formatDisplayDate(data.receipt_date)}`,
-    `*Patient:* ${data.patient_name}${data.age ? ` (${data.age})` : ""}`,
-    `*Examination:* ${data.exam_name}`,
-    data.doctor_name ? `*Doctor:* ${data.doctor_name}` : "",
-    "------------------------------",
-    `*Total Amount:* ₹${formatMoney(data.total_amount)}`,
-    `*Paid Amount:* ₹${formatMoney(data.paid_amount)}`,
-    `*Due Amount:* ₹${formatMoney(data.due_amount)}`,
-    `*Payment Status:* ${data.payment_status}`,
-    "------------------------------",
-    "Thank you for choosing HEALTH CARE Diagnostic Centre.",
-    "Contact: +91 82509 28825 / +91 75479 70749"
-  ].filter(Boolean);
-
-  const encoded = encodeURIComponent(lines.join("\n"));
-  const url = waPhone ? `https://wa.me/${waPhone}?text=${encoded}` : `https://wa.me/?text=${encoded}`;
-  window.open(url, "_blank", "noopener,noreferrer");
+  items.forEach((it) => {
+    addTestRow(it.name || "", it.report_on || $("receiptDate").value || todayISO(), it.charge ?? "", it.category || "DIAGNOSTIC");
+  });
 }
 
-/* ================= STORAGE LAYER (CLOUDFLARE D1 + LOCAL FALLBACK) ================= */
+function recalculateTotals(autoSyncPaid = false) {
+  const items = getTestItemsFromForm();
+  const gross = items.reduce((sum, it) => sum + (Number(it.charge) || 0), 0);
+  const discount = Math.min(Math.max(0, Number($("discountAmount").value) || 0), gross);
+  const net = Math.max(0, Math.round((gross - discount) * 100) / 100);
+
+  $("grossAmount").value = formatMoney(gross);
+  $("netAmount").value = formatMoney(net);
+
+  if (autoSyncPaid) {
+    $("paidAmount").value = formatMoney(net);
+  }
+
+  const paid = Math.max(0, Number($("paidAmount").value) || 0);
+  const due = Math.max(0, Math.round((net - paid) * 100) / 100);
+  $("dueAmount").value = formatMoney(due);
+
+  if (net > 0 && due <= 0) {
+    $("paymentStatus").value = "PAID";
+  } else if (due > 0) {
+    $("paymentStatus").value = "PENDING";
+  }
+
+  updateLivePreview();
+}
+
+// =========================================
+// SIGNATURE LIVE INVOICE PREVIEW
+// =========================================
+function updateLivePreview() {
+  const billNo = $("receiptNo").value.trim() || "HCDC-2026-0001";
+  const dateVal = $("receiptDate").value || todayISO();
+  const timeVal = $("billTime").value.trim() || currentTime12h();
+  const patientName = $("patientName").value.trim() || "—";
+  const age = $("age").value.trim();
+  const gender = $("gender").value.trim();
+  const ageGender = age && gender ? `${age} Yrs / ${gender}` : (age ? `${age} Yrs` : (gender || "—"));
+  const mobile = $("mobileNumber").value.trim() || "—";
+  const referredBy = $("referringDoctor").value.trim() || "Self";
+  const address = $("patientAddress").value.trim() || "—";
+  const billedBy = $("billedBy").value.trim() || "Reception Desk";
+  const payMode = $("paymentMode").value || "CASH";
+
+  const items = getTestItemsFromForm();
+  const gross = Number($("grossAmount").value) || 0;
+  const discount = Number($("discountAmount").value) || 0;
+  const net = Number($("netAmount").value) || 0;
+  const paid = Number($("paidAmount").value) || 0;
+  const due = Number($("dueAmount").value) || 0;
+  const status = $("paymentStatus").value || "PENDING";
+
+  $("pBillNo").textContent = billNo;
+  $("pDateTime").textContent = `${formatDateDisplay(dateVal)} • ${timeVal}`;
+  $("pPatientName").textContent = patientName.toUpperCase();
+  $("pAgeGender").textContent = ageGender;
+  $("pMobile").textContent = mobile;
+  $("pReferredBy").textContent = referredBy;
+  $("pAddress").textContent = address;
+  $("pBilledBy").textContent = billedBy;
+  $("pPayMode").textContent = payMode;
+
+  const tbody = $("pItemsBody");
+  if (items.length === 0) {
+    tbody.innerHTML = `<tr><td colspan="4" class="inv-empty">Add investigations on the left to generate your signature invoice</td></tr>`;
+  } else {
+    tbody.innerHTML = items.map((it, i) => `
+      <tr>
+        <td class="t-sl">${String(i + 1).padStart(2, "0")}</td>
+        <td>
+          <strong>${escapeHtml(it.name)}</strong>
+          ${it.category ? `<span class="test-cat-tag">${escapeHtml(it.category)}</span>` : ""}
+        </td>
+        <td class="t-rep">${escapeHtml(formatDateDisplay(it.report_on))}</td>
+        <td class="t-amt mono">₹${formatMoney(it.charge)}</td>
+      </tr>
+    `).join("");
+  }
+
+  $("pTotalAmt").textContent = formatINR(gross);
+  if (discount > 0) {
+    $("pDiscountRow").style.display = "";
+    $("pDiscountAmt").textContent = `-${formatINR(discount)}`;
+  } else {
+    $("pDiscountRow").style.display = "none";
+  }
+
+  $("pNetAmt").textContent = formatINR(net);
+  $("pPaidAmt").textContent = formatINR(paid);
+  $("pDueAmt").textContent = formatINR(due);
+  $("pAmountWords").textContent = numberToIndianWords(net);
+
+  // Authentic Stamp
+  const stamp = $("pStatusStamp");
+  if (status === "PAID" && due <= 0) {
+    stamp.textContent = "PAID";
+    stamp.className = "inv-stamp stamp-paid";
+  } else {
+    stamp.textContent = due > 0 ? "BALANCE DUE" : "PENDING";
+    stamp.className = "inv-stamp stamp-due";
+  }
+
+  // Paper size
+  const sheet = $("receiptPrintArea");
+  sheet.classList.toggle("size-a5", $("printSize").value === "a5");
+  sheet.classList.toggle("size-a4", $("printSize").value === "a4");
+
+  // QR Code Verification Payload
+  const qrPayload = `HEALTH CARE DIAGNOSTIC|${billNo}|${patientName}|Net:${formatMoney(net)}|Paid:${formatMoney(paid)}|Status:${status}`;
+  renderQrCode(qrPayload);
+}
+
+function renderQrCode(text) {
+  if (text === state.lastQrText) return;
+  state.lastQrText = text;
+  const box = $("pQrBox");
+  box.innerHTML = "";
+  if (typeof window.QRCode === "function") {
+    try {
+      new window.QRCode(box, {
+        text,
+        width: 60,
+        height: 60,
+        colorDark: "#0b2545",
+        colorLight: "#ffffff",
+        correctLevel: window.QRCode.CorrectLevel.L
+      });
+    } catch (_) {
+      box.innerHTML = `<span style="font-size:9px;color:#64748b;">QR</span>`;
+    }
+  }
+}
+
+// =========================================
+// CLOUDFLARE D1 SYNC & OFFLINE FALLBACK
+// =========================================
 function setDbBadge(mode) {
-  const badge = el("dbStatusBadge");
-  const text = el("dbStatusText");
-  badge.classList.remove("status-checking", "status-online", "status-local");
-  if (mode === "cloud") {
-    badge.classList.add("status-online");
+  const badge = $("dbStatusBadge");
+  const text = $("dbStatusText");
+  badge.className = "status-pill";
+  if (mode === "live") {
+    badge.classList.add("status-live");
     text.textContent = "Cloudflare D1 Live";
   } else {
-    badge.classList.add("status-local");
+    badge.classList.add("status-offline");
     text.textContent = "Local Offline Mode";
   }
 }
 
-async function detectBackend() {
-  if (window.location.protocol === "file:") {
-    state.mode = "local";
-    setDbBadge("local");
-    return;
-  }
+async function checkDatabaseHealth() {
   try {
     const res = await fetch("/api/health", { cache: "no-store" });
-    if (res.ok) {
-      const data = await res.json();
-      if (data.ok && data.database === "connected") {
-        state.mode = "cloud";
-        setDbBadge("cloud");
-        return;
-      }
+    if (!res.ok) throw new Error("Health failed");
+    const data = await res.json();
+    if (data && data.ok) {
+      state.isLiveDb = true;
+      setDbBadge("live");
+      return true;
     }
-  } catch (_) {
-    // Fallback to local storage
-  }
-  state.mode = "local";
-  setDbBadge("local");
+  } catch (_) {}
+  state.isLiveDb = false;
+  setDbBadge("offline");
+  return false;
 }
 
 function getLocalReceipts() {
-  try {
-    return JSON.parse(localStorage.getItem(LOCAL_KEY) || "[]");
-  } catch {
-    return [];
-  }
+  try { return JSON.parse(localStorage.getItem(LOCAL_STORAGE_KEY) || "[]"); }
+  catch (_) { return []; }
 }
 
 function saveLocalReceipts(list) {
-  localStorage.setItem(LOCAL_KEY, JSON.stringify(list));
+  localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(list));
 }
 
-async function fetchReceipts() {
-  const search = el("searchInput").value.trim();
-  const status = el("statusFilter").value;
-  const date = el("dateFilter").value;
+async function loadReceipts() {
+  const search = $("searchInput").value.trim();
+  const status = $("statusFilter").value;
+  const date = $("dateFilter").value;
   const today = todayISO();
 
-  if (state.mode === "cloud") {
-    const params = new URLSearchParams();
-    params.set("today", today);
-    if (search) params.set("search", search);
-    if (status && status !== "ALL") params.set("status", status);
-    if (date) params.set("date", date);
-
-    const res = await fetch(`/api/receipts?${params.toString()}`);
-    const data = await res.json();
-    if (!res.ok) throw new Error(data.error || "Failed to load receipts");
-
-    state.receipts = data.receipts || [];
-    state.nextSeq = data.next_receipt_seq || (state.receipts.length + 1);
-    updateStats(data.stats);
-    renderTable(state.receipts);
-  } else {
-    const all = getLocalReceipts();
-    const maxId = all.reduce((m, r) => Math.max(m, Number(r.id) || 0), 0);
-    state.nextSeq = maxId + 1;
-
-    const filtered = all.filter((r) => {
-      if (status !== "ALL" && r.payment_status !== status) return false;
-      if (date && r.receipt_date !== date) return false;
-      if (search) {
-        const q = search.toLowerCase();
-        const hay = `${r.receipt_no} ${r.patient_name} ${r.mobile_number} ${r.exam_name} ${r.doctor_name}`.toLowerCase();
-        if (!hay.includes(q)) return false;
+  if (state.isLiveDb) {
+    try {
+      const qs = new URLSearchParams({ search, status, date, today, limit: "300" });
+      const res = await fetch(`/api/receipts?${qs.toString()}`, { cache: "no-store" });
+      if (!res.ok) throw new Error("Load failed");
+      const data = await res.json();
+      state.receipts = data.receipts || [];
+      state.nextSeq = data.next_receipt_seq || (state.receipts.length + 1);
+      renderKPIs(data.stats);
+      renderHistoryTable(state.receipts);
+      if (!$("editId").value && !$("patientName").value.trim()) {
+        $("receiptNo").value = generateBillNo(state.nextSeq);
+        updateLivePreview();
       }
-      return true;
-    });
-
-    state.receipts = filtered;
-    const stats = all.reduce((acc, r) => {
-      acc.total_count += 1;
-      acc.total_billed += Number(r.total_amount) || 0;
-      acc.total_paid += Number(r.paid_amount) || 0;
-      acc.total_due += Number(r.due_amount) || 0;
-      if (r.payment_status === "PAID") acc.paid_count += 1;
-      else acc.pending_count += 1;
-      if (r.receipt_date === today) {
-        acc.today_count += 1;
-        acc.today_paid += Number(r.paid_amount) || 0;
-      }
-      return acc;
-    }, {
-      total_count: 0, total_billed: 0, total_paid: 0, total_due: 0,
-      paid_count: 0, pending_count: 0, today_count: 0, today_paid: 0
-    });
-
-    updateStats(stats);
-    renderTable(filtered);
-  }
-
-  if (!el("editingId").value && !el("patient_name").value.trim()) {
-    el("receipt_no").value = generateReceiptNo(state.nextSeq);
-    syncPreview();
-  }
-}
-
-async function saveReceiptRecord(payload, editingId) {
-  if (state.mode === "cloud") {
-    const url = editingId ? `/api/receipts/${editingId}` : "/api/receipts";
-    const method = editingId ? "PUT" : "POST";
-    const res = await fetch(url, {
-      method,
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload)
-    });
-    const data = await res.json();
-    if (!res.ok) throw new Error(data.error || "Failed to save receipt");
-    return data.receipt;
-  } else {
-    const all = getLocalReceipts();
-    if (editingId) {
-      const idx = all.findIndex((r) => String(r.id) === String(editingId));
-      if (idx === -1) throw new Error("Receipt not found");
-      all[idx] = { ...all[idx], ...payload, id: all[idx].id };
-      saveLocalReceipts(all);
-      return all[idx];
-    } else {
-      if (all.some((r) => r.receipt_no === payload.receipt_no)) {
-        throw new Error("Receipt No. already exists!");
-      }
-      const nextId = all.reduce((m, r) => Math.max(m, Number(r.id) || 0), 0) + 1;
-      const rec = { ...payload, id: nextId, created_at: new Date().toISOString() };
-      all.unshift(rec);
-      saveLocalReceipts(all);
-      return rec;
+      return;
+    } catch (_) {
+      showToast("Sync warning — showing offline cache");
     }
   }
-}
 
-async function deleteReceiptRecord(id) {
-  if (state.mode === "cloud") {
-    const res = await fetch(`/api/receipts/${id}`, { method: "DELETE" });
-    const data = await res.json();
-    if (!res.ok) throw new Error(data.error || "Delete failed");
-  } else {
-    const all = getLocalReceipts().filter((r) => String(r.id) !== String(id));
-    saveLocalReceipts(all);
+  let list = getLocalReceipts();
+  const stats = computeLocalStats(list, today);
+  state.nextSeq = (list.reduce((m, r) => Math.max(m, Number(r.id) || 0), 0)) + 1;
+
+  if (search) {
+    const s = search.toLowerCase();
+    list = list.filter((r) => `${r.receipt_no} ${r.patient_name} ${r.mobile_number} ${r.exam_name} ${r.referring_doctor}`.toLowerCase().includes(s));
+  }
+  if (status === "PAID" || status === "PENDING") list = list.filter((r) => r.payment_status === status);
+  if (date) list = list.filter((r) => r.receipt_date === date);
+
+  state.receipts = list;
+  renderKPIs(stats);
+  renderHistoryTable(list);
+  if (!$("editId").value && !$("patientName").value.trim()) {
+    $("receiptNo").value = generateBillNo(state.nextSeq);
+    updateLivePreview();
   }
 }
 
-/* ================= RENDER STATS & TABLE ================= */
-function updateStats(stats) {
-  el("statTodayPaid").textContent = `₹${formatMoney(stats.today_paid)}`;
-  el("statTodayCount").textContent = `${stats.today_count ?? 0} bills today`;
-  el("statTotalCount").textContent = stats.total_count ?? 0;
-  el("statPaidPending").textContent = `${stats.paid_count ?? 0} Paid • ${stats.pending_count ?? 0} Pending`;
-  el("statTotalPaid").textContent = `₹${formatMoney(stats.total_paid)}`;
-  el("statTotalBilledSub").textContent = `Total Billed: ₹${formatMoney(stats.total_billed)}`;
-  el("statTotalDue").textContent = `₹${formatMoney(stats.total_due)}`;
+function computeLocalStats(list, today) {
+  return list.reduce((acc, r) => {
+    acc.total_count++;
+    acc.total_billed += Number(r.total_amount) || 0;
+    acc.total_paid += Number(r.paid_amount) || 0;
+    acc.total_due += Number(r.due_amount) || 0;
+    if (r.payment_status === "PAID") acc.paid_count++;
+    else acc.pending_count++;
+    if (r.receipt_date === today) {
+      acc.today_count++;
+      acc.today_paid += Number(r.paid_amount) || 0;
+    }
+    return acc;
+  }, { total_count: 0, total_billed: 0, total_paid: 0, total_due: 0, paid_count: 0, pending_count: 0, today_count: 0, today_paid: 0 });
 }
 
-function renderTable(list) {
-  const tbody = el("recordsTableBody");
+function renderKPIs(stats = {}) {
+  const billed = Number(stats.total_billed) || 0;
+  const paid = Number(stats.total_paid) || 0;
+  const rate = billed > 0 ? Math.min(100, Math.round((paid / billed) * 100)) : 100;
+
+  $("kpiTodayCash").textContent = formatINR(stats.today_paid || 0);
+  $("kpiTodayCount").textContent = `${stats.today_count || 0} bills issued today`;
+  $("kpiTotalReceipts").textContent = stats.total_count || 0;
+  $("kpiPaidPending").textContent = `${stats.paid_count || 0} Paid • ${stats.pending_count || 0} Pending`;
+  $("kpiTotalCollected").textContent = formatINR(paid);
+  $("kpiTotalBilled").textContent = `Billed: ${formatINR(billed)}`;
+  $("kpiRecoveryRate").textContent = `${rate}%`;
+  $("kpiBarFill").style.width = `${rate}%`;
+  $("kpiTotalDue").textContent = formatINR(stats.total_due || 0);
+}
+
+function parseReceiptItems(r) {
+  if (r.items_json) {
+    try {
+      const arr = JSON.parse(r.items_json);
+      if (Array.isArray(arr) && arr.length > 0) return arr;
+    } catch (_) {}
+  }
+  return [{
+    name: r.exam_name || "Diagnostic Test",
+    category: "DIAGNOSTIC",
+    report_on: r.exam_date || r.receipt_date,
+    charge: Number(r.examination_fee || r.total_amount || 0)
+  }];
+}
+
+function renderHistoryTable(list) {
+  const tbody = $("historyTableBody");
   if (!list || list.length === 0) {
-    tbody.innerHTML = `<tr><td colspan="9" class="empty-cell">No receipts found. Create your first bill above!</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="6" class="empty-cell">No bills recorded yet. Create your first signature invoice above!</td></tr>`;
     return;
   }
 
   tbody.innerHTML = list.map((r) => {
-    const isPaid = r.payment_status === "PAID";
+    const items = parseReceiptItems(r);
+    const testsPreview = items.length > 1
+      ? `${escapeHtml(items[0].name)} <small>(+${items.length - 1} more)</small>`
+      : escapeHtml(items[0]?.name || r.exam_name || "—");
+    const badgeClass = r.payment_status === "PAID" ? "badge-paid" : "badge-pending";
+
     return `
       <tr>
-        <td><strong>${escapeHtml(r.receipt_no)}</strong></td>
-        <td>${escapeHtml(formatDisplayDate(r.receipt_date))}</td>
-        <td>
-          <strong>${escapeHtml(r.patient_name)}</strong>
-          <span class="sub-text">${escapeHtml([r.gender, r.age, r.mobile_number].filter(Boolean).join(" • "))}</span>
+        <td><strong class="mono">${escapeHtml(r.receipt_no)}</strong><br><small>${escapeHtml(formatDateDisplay(r.receipt_date))} ${escapeHtml(r.bill_time || "")}</small></td>
+        <td><strong>${escapeHtml(r.patient_name)}</strong><br><small>${escapeHtml(r.mobile_number || "No mobile")} &bull; ${escapeHtml(r.payment_mode || "CASH")}</small></td>
+        <td>${testsPreview}</td>
+        <td class="mono">
+          <strong>${formatINR(r.total_amount)}</strong><br>
+          <small>Paid: ${formatINR(r.paid_amount)} • Due: ${formatINR(r.due_amount)}</small>
         </td>
-        <td>
-          <strong>${escapeHtml(r.exam_name)}</strong>
-          <span class="sub-text">${escapeHtml(r.doctor_name ? `Dr: ${r.doctor_name}` : "")}</span>
-        </td>
-        <td>₹${formatMoney(r.total_amount)}</td>
-        <td>₹${formatMoney(r.paid_amount)}</td>
-        <td>${Number(r.due_amount) > 0 ? `<strong style="color:#d97706">₹${formatMoney(r.due_amount)}</strong>` : "₹0.00"}</td>
-        <td><span class="badge ${isPaid ? "badge-paid" : "badge-pending"}">${escapeHtml(r.payment_status)}</span></td>
+        <td><span class="badge ${badgeClass}">${escapeHtml(r.payment_status)}</span></td>
         <td>
           <div class="action-group">
-            <button type="button" class="btn btn-outline btn-sm" data-action="print" data-id="${r.id}" title="Load & Print">🖨️</button>
-            <button type="button" class="btn btn-outline btn-sm" data-action="whatsapp" data-id="${r.id}" title="Send on WhatsApp">💬</button>
-            <button type="button" class="btn btn-outline btn-sm" data-action="edit" data-id="${r.id}" title="Edit">✏️</button>
-            ${!isPaid ? `<button type="button" class="btn btn-soft-green btn-sm" data-action="clear-due" data-id="${r.id}" title="Mark Fully Paid">✓ Paid</button>` : ""}
-            <button type="button" class="btn btn-danger-sm btn-sm" data-action="delete" data-id="${r.id}" title="Delete">🗑️</button>
+            <button type="button" class="tbl-btn" onclick="loadBillIntoForm(${r.id}, false)">Edit</button>
+            <button type="button" class="tbl-btn" onclick="loadBillIntoForm(${r.id}, true)">Print</button>
+            ${r.payment_status !== "PAID" ? `<button type="button" class="tbl-btn" onclick="markBillPaid(${r.id})">Mark Paid</button>` : ""}
+            <button type="button" class="tbl-btn del" onclick="deleteBill(${r.id})">Delete</button>
           </div>
         </td>
       </tr>
@@ -454,236 +456,374 @@ function renderTable(list) {
   }).join("");
 }
 
-/* ================= CSV EXPORT ================= */
-function exportToCSV() {
-  if (!state.receipts.length) {
-    showToast("No receipts to export.", true);
+function generateBillNo(seq) {
+  return `HCDC-${new Date().getFullYear()}-${String(seq).padStart(4, "0")}`;
+}
+
+function collectPayload() {
+  const items = getTestItemsFromForm();
+  return {
+    receipt_no: $("receiptNo").value.trim(),
+    receipt_date: $("receiptDate").value || todayISO(),
+    bill_time: $("billTime").value.trim() || currentTime12h(),
+    patient_name: $("patientName").value.trim(),
+    age: $("age").value.trim(),
+    gender: $("gender").value.trim(),
+    mobile_number: $("mobileNumber").value.trim(),
+    referring_doctor: $("referringDoctor").value.trim(),
+    patient_address: $("patientAddress").value.trim(),
+    billed_by: $("billedBy").value.trim() || "Reception Desk",
+    payment_mode: $("paymentMode").value || "CASH",
+    items,
+    exam_name: items.map((i) => i.name).join(", "),
+    exam_date: items[0]?.report_on || $("receiptDate").value || todayISO(),
+    examination_fee: Number($("grossAmount").value) || 0,
+    discount: Number($("discountAmount").value) || 0,
+    total_amount: Number($("netAmount").value) || 0,
+    paid_amount: Number($("paidAmount").value) || 0,
+    due_amount: Number($("dueAmount").value) || 0,
+    payment_status: $("paymentStatus").value
+  };
+}
+
+async function saveBill(printAfter = false) {
+  const payload = collectPayload();
+  if (!payload.patient_name) {
+    showToast("Please enter Patient Full Name");
+    $("patientName").focus();
+    return false;
+  }
+  if (!payload.items || payload.items.length === 0) {
+    showToast("Please add at least one Investigation / Test");
+    return false;
+  }
+
+  localStorage.setItem(STAFF_STORAGE_KEY, payload.billed_by);
+  const editId = $("editId").value;
+
+  if (state.isLiveDb) {
+    try {
+      const url = editId ? `/api/receipts/${editId}` : "/api/receipts";
+      const method = editId ? "PUT" : "POST";
+      const res = await fetch(url, {
+        method,
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload)
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        showToast(data.error || "Could not save invoice");
+        return false;
+      }
+      showToast(editId ? "✅ Invoice updated in Cloudflare D1" : "✅ Invoice saved to Cloudflare D1");
+      await loadReceipts();
+      if (printAfter) setTimeout(() => window.print(), 240);
+      if (!editId && !printAfter) resetForm();
+      return true;
+    } catch (_) {
+      showToast("Network error while saving");
+      return false;
+    }
+  }
+
+  const list = getLocalReceipts();
+  if (editId) {
+    const idx = list.findIndex((r) => String(r.id) === String(editId));
+    if (idx !== -1) list[idx] = { ...list[idx], ...payload, items_json: JSON.stringify(payload.items) };
+  } else {
+    const newId = (list.reduce((m, r) => Math.max(m, Number(r.id) || 0), 0)) + 1;
+    list.unshift({ id: newId, ...payload, items_json: JSON.stringify(payload.items) });
+  }
+  saveLocalReceipts(list);
+  showToast("Saved locally (Offline Mode)");
+  await loadReceipts();
+  if (printAfter) setTimeout(() => window.print(), 240);
+  if (!editId && !printAfter) resetForm();
+  return true;
+}
+
+window.loadBillIntoForm = function(id, printNow = false) {
+  const r = state.receipts.find((item) => String(item.id) === String(id));
+  if (!r) return;
+
+  $("editId").value = r.id;
+  $("formModeTitle").textContent = `Editing Invoice: ${r.receipt_no}`;
+  $("saveBtn").textContent = "💾 Update Invoice";
+
+  $("receiptNo").value = r.receipt_no || "";
+  $("receiptDate").value = r.receipt_date || todayISO();
+  $("billTime").value = r.bill_time || currentTime12h();
+  $("patientName").value = r.patient_name || "";
+  $("age").value = r.age || "";
+  $("gender").value = r.gender || "";
+  $("mobileNumber").value = r.mobile_number || "";
+  $("referringDoctor").value = r.referring_doctor || "";
+  $("patientAddress").value = r.patient_address || "";
+  $("billedBy").value = r.billed_by || localStorage.getItem(STAFF_STORAGE_KEY) || "Reception Desk";
+  $("paymentMode").value = r.payment_mode || "CASH";
+  $("discountAmount").value = r.discount || 0;
+  $("paidAmount").value = r.paid_amount || 0;
+  $("paymentStatus").value = r.payment_status || "PENDING";
+
+  setTestItemsInForm(parseReceiptItems(r));
+  recalculateTotals(false);
+  window.scrollTo({ top: 0, behavior: "smooth" });
+  if (printNow) setTimeout(() => window.print(), 300);
+};
+
+window.markBillPaid = async function(id) {
+  const r = state.receipts.find((item) => String(item.id) === String(id));
+  if (!r) return;
+  if (state.isLiveDb) {
+    const res = await fetch(`/api/receipts/${id}`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ paid_amount: r.total_amount, payment_status: "PAID" })
+    });
+    if (res.ok) {
+      showToast(`✅ Marked ${r.receipt_no} as PAID`);
+      loadReceipts();
+    }
+  } else {
+    const list = getLocalReceipts();
+    const idx = list.findIndex((x) => String(x.id) === String(id));
+    if (idx !== -1) {
+      list[idx].paid_amount = list[idx].total_amount;
+      list[idx].due_amount = 0;
+      list[idx].payment_status = "PAID";
+      saveLocalReceipts(list);
+      loadReceipts();
+    }
+  }
+};
+
+window.deleteBill = async function(id) {
+  if (!confirm("Permanently delete this patient invoice?")) return;
+  if (state.isLiveDb) {
+    const res = await fetch(`/api/receipts/${id}`, { method: "DELETE" });
+    if (res.ok) {
+      showToast("Invoice deleted");
+      if ($("editId").value === String(id)) resetForm();
+      loadReceipts();
+    }
+  } else {
+    const list = getLocalReceipts().filter((x) => String(x.id) !== String(id));
+    saveLocalReceipts(list);
+    showToast("Invoice deleted");
+    if ($("editId").value === String(id)) resetForm();
+    loadReceipts();
+  }
+};
+
+function resetForm() {
+  $("editId").value = "";
+  $("formModeTitle").textContent = "Smart Invoice Studio";
+  $("saveBtn").textContent = "💾 Save to Cloud";
+  $("receiptNo").value = generateBillNo(state.nextSeq);
+  $("receiptDate").value = todayISO();
+  $("billTime").value = currentTime12h();
+  $("patientName").value = "";
+  $("age").value = "";
+  $("gender").value = "";
+  $("mobileNumber").value = "";
+  $("referringDoctor").value = "";
+  $("patientAddress").value = "";
+  $("billedBy").value = localStorage.getItem(STAFF_STORAGE_KEY) || "Reception Desk";
+  $("paymentMode").value = "CASH";
+  $("discountAmount").value = "0";
+  $("paidAmount").value = "0";
+  $("paymentStatus").value = "PENDING";
+  setTestItemsInForm([]);
+  recalculateTotals(false);
+}
+
+function exportBillsToCSV() {
+  if (!state.receipts || state.receipts.length === 0) {
+    showToast("No bills available to export");
     return;
   }
-  const headers = [
-    "Receipt No", "Date", "Patient Name", "Gender", "Age", "Mobile",
-    "Address", "Exam Name", "Exam Date", "Doctor", "Referring Doctor",
-    "Exam Fee", "Total Amount", "Paid Amount", "Due Amount", "Status"
-  ];
+  const headers = ["Invoice No", "Date", "Time", "Patient Name", "Age", "Gender", "Mobile", "Referred By", "Tests", "Gross", "Discount", "Net", "Paid", "Due", "Mode", "Status", "Billed By"];
   const rows = state.receipts.map((r) => [
-    r.receipt_no, r.receipt_date, r.patient_name, r.gender, r.age, r.mobile_number,
-    r.patient_address, r.exam_name, r.exam_date, r.doctor_name, r.referring_doctor,
-    r.examination_fee, r.total_amount, r.paid_amount, r.due_amount, r.payment_status
-  ].map((v) => `"${String(v ?? "").replace(/"/g, '""')}"`).join(","));
+    r.receipt_no, r.receipt_date, r.bill_time || "", r.patient_name, r.age || "", r.gender || "",
+    r.mobile_number || "", r.referring_doctor || "", r.exam_name || "",
+    formatMoney(r.examination_fee), formatMoney(r.discount || 0), formatMoney(r.total_amount),
+    formatMoney(r.paid_amount), formatMoney(r.due_amount), r.payment_mode || "CASH",
+    r.payment_status, r.billed_by || ""
+  ]);
 
-  const csv = [headers.join(","), ...rows].join("\n");
-  const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+  const csvContent = [headers, ...rows]
+    .map((row) => row.map((v) => `"${String(v ?? "").replace(/"/g, '""')}"`).join(","))
+    .join("\n");
+
+  const blob = new Blob(["\uFEFF" + csvContent], { type: "text/csv;charset=utf-8;" });
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;
-  a.download = `HEALTH_CARE_Bills_${todayISO()}.csv`;
+  a.download = `HEALTH-CARE-Bills-${todayISO()}.csv`;
+  document.body.appendChild(a);
   a.click();
+  document.body.removeChild(a);
   URL.revokeObjectURL(url);
-  showToast("Billing report exported as Excel CSV!");
+  showToast("📊 Excel / CSV register exported!");
 }
 
-/* ================= EVENT LISTENERS ================= */
-async function handleSave(andPrint) {
-  const form = el("receiptForm");
-  if (!form.reportValidity()) return;
-
-  const payload = collectFormData();
-  const editingId = el("editingId").value;
-
-  try {
-    const saved = await saveReceiptRecord(payload, editingId);
-    showToast(editingId ? "Receipt updated successfully!" : "Receipt saved to database!");
-    await fetchReceipts();
-
-    if (andPrint) {
-      loadReceiptIntoForm(saved, true);
-      setTimeout(() => {
-        window.print();
-      }, 150);
-    } else if (!editingId) {
-      resetForm(true);
-    }
-  } catch (err) {
-    showToast(err.message || "Error saving receipt", true);
+function shareOnWhatsApp() {
+  const p = collectPayload();
+  if (!p.patient_name) {
+    showToast("Enter Patient Name first to share");
+    return;
   }
+  const testsText = p.items.map((it, i) => `${i + 1}. ${it.name} — ₹${formatMoney(it.charge)} (Report: ${formatDateDisplay(it.report_on)})`).join("\n");
+  const msg = [
+    `*HEALTH CARE DIAGNOSTIC CENTRE*`,
+    `Rejinagar, Murshidabad (Near Traffic More)`,
+    `Ph: +91 82509 28825 / +91 75479 70749`,
+    `━━━━━━━━━━━━━━━━━━`,
+    `*OFFICIAL BILL CUM MONEY RECEIPT*`,
+    `Invoice No: *${p.receipt_no}*`,
+    `Date: ${formatDateDisplay(p.receipt_date)} | ${p.bill_time}`,
+    `Patient: *${p.patient_name}*`,
+    p.referring_doctor ? `Referred By: ${p.referring_doctor}` : "",
+    `━━━━━━━━━━━━━━━━━━`,
+    `*Investigations:*`,
+    testsText,
+    `━━━━━━━━━━━━━━━━━━`,
+    `Net Payable: *₹${formatMoney(p.total_amount)}*`,
+    `Amount Paid: ₹${formatMoney(p.paid_amount)} (${p.payment_mode})`,
+    `Balance Due: ₹${formatMoney(p.due_amount)} [*${p.payment_status}*]`,
+    `━━━━━━━━━━━━━━━━━━`,
+    `Please show this receipt when collecting your reports.`
+  ].filter(Boolean).join("\n");
+
+  const digits = p.mobile_number.replace(/\D/g, "");
+  const phone = digits.length === 10 ? `91${digits}` : digits;
+  window.open(phone ? `https://wa.me/${phone}?text=${encodeURIComponent(msg)}` : `https://wa.me/?text=${encodeURIComponent(msg)}`, "_blank", "noopener,noreferrer");
 }
 
-function setupEvents() {
-  // Theme Switch
-  el("themeToggleBtn").addEventListener("click", () => {
-    const current = document.documentElement.getAttribute("data-theme") || "light";
-    applyTheme(current === "dark" ? "light" : "dark");
+function startLiveClock() {
+  const tick = () => {
+    const el = $("liveClockPill");
+    if (el) el.textContent = new Date().toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: true }).toUpperCase();
+  };
+  tick();
+  setInterval(tick, 1000);
+}
+
+function escapeHtml(str) {
+  return String(str || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+}
+
+function escapeAttr(str) {
+  return escapeHtml(str).replace(/'/g, "&#39;");
+}
+
+// =========================================
+// INITIALIZATION
+// =========================================
+document.addEventListener("DOMContentLoaded", async () => {
+  startLiveClock();
+
+  // Default Dark Pro Max; honor saved preference
+  const savedTheme = localStorage.getItem("hcdc_theme_v3");
+  if (savedTheme === "light") {
+    document.body.classList.remove("dark");
+    $("themeToggleBtn").textContent = "🌙";
+  } else {
+    document.body.classList.add("dark");
+    $("themeToggleBtn").textContent = "☀️";
+  }
+
+  $("themeToggleBtn").addEventListener("click", () => {
+    const isDark = document.body.classList.toggle("dark");
+    localStorage.setItem("hcdc_theme_v3", isDark ? "dark" : "light");
+    $("themeToggleBtn").textContent = isDark ? "☀️" : "🌙";
   });
 
-  // Form Inputs Live Binding
-  formFields.forEach((id) => {
-    const node = el(id);
-    if (!node) return;
-    node.addEventListener("input", () => {
-      if (id === "total_amount") state.manualTotalEdited = true;
-      if (id === "payment_status") state.manualStatusEdited = true;
-      if (id === "examination_fee" || id === "total_amount" || id === "paid_amount") {
-        recalculateAmounts();
+  // Color Pro vs B&W Laser Invoice Toggle
+  $("modeColorBtn").addEventListener("click", () => {
+    $("receiptPrintArea").classList.add("theme-color");
+    $("receiptPrintArea").classList.remove("theme-bw");
+    $("modeColorBtn").classList.add("active");
+    $("modeBwBtn").classList.remove("active");
+  });
+
+  $("modeBwBtn").addEventListener("click", () => {
+    $("receiptPrintArea").classList.add("theme-bw");
+    $("receiptPrintArea").classList.remove("theme-color");
+    $("modeBwBtn").classList.add("active");
+    $("modeColorBtn").classList.remove("active");
+  });
+
+  // Developer Showcase Modal
+  const openModal = () => { $("devModal").classList.add("open"); $("devModal").setAttribute("aria-hidden", "false"); };
+  const closeModal = () => { $("devModal").classList.remove("open"); $("devModal").setAttribute("aria-hidden", "true"); };
+  $("openDevModalBtn").addEventListener("click", openModal);
+  $("footerDevBtn").addEventListener("click", openModal);
+  $("closeDevModalBtn").addEventListener("click", closeModal);
+  $("devModal").addEventListener("click", (e) => { if (e.target === $("devModal")) closeModal(); });
+
+  // Reactive Preview Bindings
+  ["receiptNo", "receiptDate", "billTime", "patientName", "age", "gender",
+   "mobileNumber", "referringDoctor", "patientAddress", "billedBy", "paymentMode", "paymentStatus", "printSize"
+  ].forEach((id) => {
+    $(id).addEventListener("input", updateLivePreview);
+    $(id).addEventListener("change", updateLivePreview);
+  });
+
+  $("discountAmount").addEventListener("input", () => recalculateTotals(false));
+  $("paidAmount").addEventListener("input", () => recalculateTotals(false));
+  $("fullPaidBtn").addEventListener("click", () => {
+    $("paidAmount").value = $("netAmount").value;
+    recalculateTotals(false);
+  });
+
+  $("addTestRowBtn").addEventListener("click", () => addTestRow("", $("receiptDate").value || todayISO(), ""));
+
+  document.querySelectorAll(".chip-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const container = $("testRowsContainer");
+      const firstRow = container.querySelector(".test-row");
+      const firstEmpty = container.children.length === 1 && !firstRow.querySelector(".row-name").value.trim();
+      if (firstEmpty) {
+        firstRow.dataset.category = btn.dataset.cat || "DIAGNOSTIC";
+        firstRow.querySelector(".row-name").value = btn.dataset.test;
+        firstRow.querySelector(".row-charge").value = btn.dataset.fee;
+        recalculateTotals(false);
       } else {
-        syncPreview();
+        addTestRow(btn.dataset.test, $("receiptDate").value || todayISO(), btn.dataset.fee, btn.dataset.cat || "DIAGNOSTIC");
       }
     });
-    node.addEventListener("change", () => {
-      if (id === "payment_status") state.manualStatusEdited = true;
-      syncPreview();
-    });
   });
 
-  // Quick Exam Chips
-  el("examQuickChips").addEventListener("click", (e) => {
-    if (e.target.id === "clearExamBtn") {
-      el("exam_name").value = "";
-      el("examination_fee").value = "";
-      state.manualTotalEdited = false;
-      recalculateAmounts();
-      return;
+  $("newBillBtn").addEventListener("click", resetForm);
+  $("billingForm").addEventListener("submit", (e) => { e.preventDefault(); saveBill(false); });
+  $("savePrintBtn").addEventListener("click", () => saveBill(true));
+  $("printOnlyBtn").addEventListener("click", () => window.print());
+  $("whatsappBtn").addEventListener("click", shareOnWhatsApp);
+  $("exportCsvBtn").addEventListener("click", exportBillsToCSV);
+
+  // Filters
+  $("searchInput").addEventListener("input", () => loadReceipts());
+  $("statusFilter").addEventListener("change", () => loadReceipts());
+  $("dateFilter").addEventListener("change", () => loadReceipts());
+  $("clearFilterBtn").addEventListener("click", () => {
+    $("searchInput").value = "";
+    $("statusFilter").value = "ALL";
+    $("dateFilter").value = "";
+    loadReceipts();
+  });
+
+  // Keyboard shortcuts for desktop counter speed (Ctrl+S save)
+  document.addEventListener("keydown", (e) => {
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
+      e.preventDefault();
+      saveBill(false);
     }
-    const chip = e.target.closest(".chip[data-exam]");
-    if (!chip) return;
-    const exam = chip.dataset.exam;
-    const fee = Number(chip.dataset.fee) || 0;
-    const currentExam = el("exam_name").value.trim();
-    if (!currentExam) {
-      el("exam_name").value = exam;
-      el("examination_fee").value = fee;
-    } else if (!currentExam.includes(exam)) {
-      el("exam_name").value = `${currentExam}, ${exam}`;
-      el("examination_fee").value = (Number(el("examination_fee").value) || 0) + fee;
-    }
-    state.manualTotalEdited = false;
-    recalculateAmounts();
+    if (e.key === "Escape") closeModal();
   });
 
-  // Quick Payment Buttons
-  el("markFullPaidBtn").addEventListener("click", () => {
-    const total = Number(el("total_amount").value) || Number(el("examination_fee").value) || 0;
-    el("total_amount").value = total;
-    el("paid_amount").value = total;
-    state.manualStatusEdited = false;
-    recalculateAmounts();
-  });
-
-  el("markUnpaidBtn").addEventListener("click", () => {
-    el("paid_amount").value = 0;
-    state.manualStatusEdited = false;
-    recalculateAmounts();
-  });
-
-  // Form Actions
-  el("receiptForm").addEventListener("submit", (e) => {
-    e.preventDefault();
-    handleSave(true);
-  });
-
-  el("saveOnlyBtn").addEventListener("click", () => handleSave(false));
-  el("printOnlyBtn").addEventListener("click", () => window.print());
-  el("whatsappShareBtn").addEventListener("click", () => shareReceiptOnWhatsApp());
-  el("newBillBtn").addEventListener("click", () => resetForm(true));
-
-  // Print Paper Size Selector
-  el("paperSizeSelect").addEventListener("change", (e) => {
-    const paper = el("printableReceipt");
-    paper.classList.remove("size-a5", "size-a4");
-    paper.classList.add(`size-${e.target.value}`);
-  });
-
-  // Search & Filter
-  let searchTimer;
-  el("searchInput").addEventListener("input", () => {
-    clearTimeout(searchTimer);
-    searchTimer = setTimeout(() => fetchReceipts().catch((e) => showToast(e.message, true)), 220);
-  });
-  el("statusFilter").addEventListener("change", () => fetchReceipts().catch((e) => showToast(e.message, true)));
-  el("dateFilter").addEventListener("change", () => fetchReceipts().catch((e) => showToast(e.message, true)));
-  el("todayFilterBtn").addEventListener("click", () => {
-    el("dateFilter").value = todayISO();
-    fetchReceipts().catch((e) => showToast(e.message, true));
-  });
-  el("clearFiltersBtn").addEventListener("click", () => {
-    el("searchInput").value = "";
-    el("statusFilter").value = "ALL";
-    el("dateFilter").value = "";
-    fetchReceipts().catch((e) => showToast(e.message, true));
-  });
-  el("exportCsvBtn").addEventListener("click", exportToCSV);
-
-  // Table Row Actions
-  el("recordsTableBody").addEventListener("click", async (e) => {
-    const btn = e.target.closest("button[data-action]");
-    if (!btn) return;
-    const action = btn.dataset.action;
-    const id = btn.dataset.id;
-    const rec = state.receipts.find((r) => String(r.id) === String(id));
-    if (!rec) return;
-
-    if (action === "edit") {
-      loadReceiptIntoForm(rec, true);
-      showToast(`Loaded ${rec.receipt_no} for editing.`);
-    } else if (action === "print") {
-      loadReceiptIntoForm(rec, true);
-      setTimeout(() => window.print(), 150);
-    } else if (action === "whatsapp") {
-      shareReceiptOnWhatsApp(rec);
-    } else if (action === "clear-due") {
-      if (!confirm(`Mark receipt ${rec.receipt_no} as FULLY PAID (₹${formatMoney(rec.total_amount)})?`)) return;
-      try {
-        await saveReceiptRecord({
-          ...rec,
-          paid_amount: rec.total_amount,
-          due_amount: 0,
-          payment_status: "PAID"
-        }, rec.id);
-        showToast(`${rec.receipt_no} marked as PAID!`);
-        await fetchReceipts();
-      } catch (err) {
-        showToast(err.message, true);
-      }
-    } else if (action === "delete") {
-      if (!confirm(`Delete receipt ${rec.receipt_no} for ${rec.patient_name}?`)) return;
-      try {
-        await deleteReceiptRecord(rec.id);
-        if (el("editingId").value === String(rec.id)) {
-          resetForm(true);
-        }
-        showToast(`Deleted ${rec.receipt_no}.`);
-        await fetchReceipts();
-      } catch (err) {
-        showToast(err.message, true);
-      }
-    }
-  });
-
-  // Developer Support Modal
-  const modal = el("supportModal");
-  el("openSupportBtn").addEventListener("click", () => { modal.hidden = false; });
-  el("closeSupportBtn").addEventListener("click", () => { modal.hidden = true; });
-  modal.addEventListener("click", (e) => {
-    if (e.target === modal) modal.hidden = true;
-  });
-  el("copyHandleBtn").addEventListener("click", async () => {
-    try {
-      await navigator.clipboard.writeText("@asmamul.07");
-      showToast("Copied @asmamul.07 to clipboard!");
-    } catch {
-      showToast("Instagram handle: @asmamul.07");
-    }
-  });
-}
-
-/* ================= INIT ================= */
-(async function init() {
-  initTheme();
-  setupEvents();
-  resetForm(false);
-  await detectBackend();
-  try {
-    await fetchReceipts();
-  } catch (err) {
-    showToast(err.message || "Could not fetch receipts", true);
-  }
-})();
+  resetForm();
+  await checkDatabaseHealth();
+  await loadReceipts();
+  updateLivePreview();
+});

@@ -1,561 +1,546 @@
 <!DOCTYPE html>
-<html lang="en" data-theme="light">
+<html lang="en">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>HEALTH CARE Diagnostic Centre — Billing &amp; Receipt System</title>
+  <title>HEALTH CARE Diagnostic Centre — Pro Max Clinical Billing Suite</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Playfair+Display:ital,wght@0,700;1,700&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="styles.css" />
 </head>
-<body>
-  <!-- TOP NAVIGATION BAR (Hidden during Print) -->
+<body class="dark">
+  <!-- AMBIENT GLOW BACKGROUND (Hidden on Print) -->
+  <div class="ambient-bg no-print" aria-hidden="true">
+    <span class="orb orb-1"></span>
+    <span class="orb orb-2"></span>
+    <span class="orb orb-3"></span>
+  </div>
+
+  <!-- ULTRA PRO MAX TOP COMMAND BAR (Hidden on Print) -->
   <header class="topbar no-print">
-    <div class="topbar-left">
-      <div class="app-logo-badge">
-        <svg viewBox="0 0 64 64" width="34" height="34" aria-hidden="true">
-          <circle cx="32" cy="32" r="29" fill="#ffffff" stroke="#185999" stroke-width="4" />
-          <path d="M26 14h12v12h12v12H38v12H26V38H14V26h12V14z" fill="#1b75bc" />
-          <polyline points="15,32 24,32 28,22 33,42 38,28 42,32 49,32" fill="none" stroke="#ffffff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />
-        </svg>
+    <div class="topbar-inner">
+      <div class="brand-group">
+        <div class="brand-emblem" aria-hidden="true">
+          <svg viewBox="0 0 100 100" class="brand-svg">
+            <defs>
+              <linearGradient id="hcGrad1" x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stop-color="#38bdf8" />
+                <stop offset="100%" stop-color="#2563eb" />
+              </linearGradient>
+              <linearGradient id="hcGrad2" x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stop-color="#34d399" />
+                <stop offset="100%" stop-color="#059669" />
+              </linearGradient>
+            </defs>
+            <circle cx="48" cy="52" r="38" fill="none" stroke="url(#hcGrad1)" stroke-width="5.5" stroke-dasharray="168 78" stroke-linecap="round" transform="rotate(-110 48 52)" />
+            <path d="M18 68 C26 86, 54 92, 74 78 C60 80, 44 76, 30 62 Z" fill="url(#hcGrad2)" />
+            <rect x="38" y="25" width="20" height="44" rx="4.5" fill="url(#hcGrad1)" />
+            <rect x="26" y="37" width="44" height="20" rx="4.5" fill="url(#hcGrad1)" />
+            <polyline points="24,47 36,47 41,38 46,56 51,42 55,47 72,47" fill="none" stroke="#ffffff" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" />
+            <rect x="73" y="12" width="16" height="5" rx="1.5" fill="#34d399" />
+            <rect x="78.5" y="6.5" width="5" height="16" rx="1.5" fill="#34d399" />
+          </svg>
+        </div>
+        <div class="brand-copy">
+          <div class="brand-title-row">
+            <h1 class="brand-title">HEALTH CARE <span>Diagnostic Centre</span></h1>
+            <span class="pro-badge">PRO MAX v3</span>
+          </div>
+          <p class="brand-sub">Rejinagar, Murshidabad (Near Traffic More) &bull; Enterprise Billing &amp; Direct Print Engine</p>
+        </div>
       </div>
-      <div>
-        <h1 class="app-title">HEALTH CARE <span>Diagnostic Centre</span></h1>
-        <p class="app-subtitle">Rejinagar, Murshidabad (Near Traffic More) • Smart Billing &amp; Direct Print Portal</p>
+
+      <div class="topbar-actions">
+        <div class="live-clock-pill" id="liveClockPill" title="Current IST Time">--:-- --</div>
+        <div id="dbStatusBadge" class="status-pill status-checking" title="Edge Database Telemetry">
+          <span class="status-dot"></span>
+          <span id="dbStatusText">Syncing D1...</span>
+        </div>
+        <button id="themeToggleBtn" type="button" class="glass-icon-btn" title="Toggle Dark / Light Workspace" aria-label="Toggle theme">☀️</button>
+        <button id="openDevModalBtn" type="button" class="dev-cta-btn">
+          <span class="dev-pulse"></span>
+          <span>Built by Asmamul</span>
+        </button>
       </div>
-    </div>
-
-    <div class="topbar-right">
-      <div id="dbStatusBadge" class="status-pill status-checking" title="Database connection status">
-        <span class="dot"></span>
-        <span id="dbStatusText">Checking DB...</span>
-      </div>
-
-      <button type="button" id="themeToggleBtn" class="btn-icon-glass" title="Switch Dark / Light Theme">
-        <span id="themeIcon">🌙</span>
-      </button>
-
-      <button type="button" id="openSupportBtn" class="btn-dev-support" title="Developer Support">
-        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2">
-          <rect x="2" y="2" width="20" height="20" rx="5" ry="5"></rect>
-          <path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z"></path>
-          <line x1="17.5" y1="6.5" x2="17.51" y2="6.5"></line>
-        </svg>
-        <span>Dev Support (@asmamul.07)</span>
-      </button>
     </div>
   </header>
 
-  <!-- DASHBOARD STATS BAR (Hidden during Print) -->
-  <section class="stats-bar no-print">
-    <div class="stat-card stat-teal">
-      <span class="stat-label">Today's Cash Collection</span>
-      <strong class="stat-value" id="statTodayPaid">₹0.00</strong>
-      <span class="stat-sub" id="statTodayCount">0 bills today</span>
-    </div>
-    <div class="stat-card">
-      <span class="stat-label">Total Receipts</span>
-      <strong class="stat-value" id="statTotalCount">0</strong>
-      <span class="stat-sub" id="statPaidPending">0 Paid • 0 Pending</span>
-    </div>
-    <div class="stat-card stat-green">
-      <span class="stat-label">Total Collected (All Time)</span>
-      <strong class="stat-value" id="statTotalPaid">₹0.00</strong>
-      <span class="stat-sub" id="statTotalBilledSub">Billed: ₹0.00</span>
-    </div>
-    <div class="stat-card stat-amber">
-      <span class="stat-label">Total Pending Due</span>
-      <strong class="stat-value" id="statTotalDue">₹0.00</strong>
-      <span class="stat-sub">Unpaid patient balance</span>
-    </div>
-  </section>
-
-  <!-- MAIN WORKSPACE -->
-  <main class="workspace">
-    <!-- LEFT COLUMN: BILLING FORM (Hidden during Print) -->
-    <section class="panel form-panel no-print">
-      <div class="panel-header">
-        <div>
-          <h2 id="formHeading">Create New Bill Receipt</h2>
-          <p class="panel-desc">Fill patient details below — the official receipt updates live on the right.</p>
+  <main class="container">
+    <!-- EXECUTIVE KPI TELEMETRY CARDS (Hidden on Print) -->
+    <section class="kpi-grid no-print" aria-label="Revenue Analytics">
+      <div class="kpi-card tilt-card kpi-cyan">
+        <div class="kpi-top">
+          <span class="kpi-label">TODAY'S COLLECTION</span>
+          <span class="kpi-icon">💎</span>
         </div>
-        <button type="button" id="newBillBtn" class="btn btn-outline btn-sm">+ New Blank Bill</button>
+        <strong id="kpiTodayCash" class="kpi-value mono">₹0.00</strong>
+        <span id="kpiTodayCount" class="kpi-sub">0 bills issued today</span>
       </div>
 
-      <form id="receiptForm" autocomplete="off">
-        <input type="hidden" id="editingId" value="" />
-
-        <!-- Receipt Meta -->
-        <div class="form-section">
-          <div class="form-section-title">1. Receipt Header</div>
-          <div class="grid-2">
-            <div class="field">
-              <label for="receipt_no">Receipt No. *</label>
-              <input type="text" id="receipt_no" required placeholder="e.g. HCDC-2026-0001" />
-            </div>
-            <div class="field">
-              <label for="receipt_date">Receipt Date *</label>
-              <input type="date" id="receipt_date" required />
-            </div>
-          </div>
+      <div class="kpi-card tilt-card kpi-blue">
+        <div class="kpi-top">
+          <span class="kpi-label">TOTAL RECEIPTS</span>
+          <span class="kpi-icon">🧾</span>
         </div>
+        <strong id="kpiTotalReceipts" class="kpi-value mono">0</strong>
+        <span id="kpiPaidPending" class="kpi-sub">0 Paid &bull; 0 Pending</span>
+      </div>
 
-        <!-- Patient Info -->
-        <div class="form-section">
-          <div class="form-section-title">2. Patient Information</div>
-          <div class="field">
-            <label for="patient_name">Patient Name *</label>
-            <input type="text" id="patient_name" required placeholder="Enter full patient name" />
-          </div>
-          <div class="grid-3">
-            <div class="field">
-              <label for="gender">Gender</label>
-              <select id="gender">
-                <option value="">Select</option>
-                <option value="Male">Male</option>
-                <option value="Female">Female</option>
-                <option value="Other">Other</option>
-              </select>
-            </div>
-            <div class="field">
-              <label for="age">Age</label>
-              <input type="text" id="age" placeholder="e.g. 28 Yrs" />
-            </div>
-            <div class="field">
-              <label for="mobile_number">Mobile Number</label>
-              <input type="tel" id="mobile_number" placeholder="10-digit mobile" />
-            </div>
-          </div>
-          <div class="field">
-            <label for="patient_address">Patient Address</label>
-            <input type="text" id="patient_address" placeholder="Village / Town / P.O. / District" />
-          </div>
+      <div class="kpi-card tilt-card kpi-emerald">
+        <div class="kpi-top">
+          <span class="kpi-label">ALL-TIME REVENUE</span>
+          <span class="kpi-icon">📈</span>
         </div>
+        <strong id="kpiTotalCollected" class="kpi-value mono">₹0.00</strong>
+        <div class="kpi-meter-row">
+          <span id="kpiTotalBilled" class="kpi-sub">Billed: ₹0.00</span>
+          <span id="kpiRecoveryRate" class="kpi-rate">100%</span>
+        </div>
+        <div class="kpi-bar"><span id="kpiBarFill" style="width:100%"></span></div>
+      </div>
 
-        <!-- Examination Details -->
-        <div class="form-section">
-          <div class="form-section-title">3. Examination Details</div>
-          <div class="field">
-            <label for="exam_name">Exam Name *</label>
-            <input type="text" id="exam_name" required placeholder="e.g. USG Whole Abdomen, ECG, Blood Test" />
-            <div class="quick-chips" id="examQuickChips">
-              <button type="button" class="chip" data-exam="USG Whole Abdomen" data-fee="800">+ USG Whole Abdomen</button>
-              <button type="button" class="chip" data-exam="USG Lower Abdomen" data-fee="700">+ USG Lower Abdomen</button>
-              <button type="button" class="chip" data-exam="USG Pregnancy Profile" data-fee="900">+ USG Pregnancy</button>
-              <button type="button" class="chip" data-exam="ECG (12 Lead)" data-fee="250">+ ECG</button>
-              <button type="button" class="chip" data-exam="CBC + Blood Sugar" data-fee="400">+ CBC + Sugar</button>
-              <button type="button" class="chip" data-exam="X-Ray Chest PA" data-fee="350">+ X-Ray Chest</button>
-              <button type="button" class="chip chip-clear" id="clearExamBtn">✕ Clear</button>
-            </div>
-          </div>
-          <div class="grid-3">
-            <div class="field">
-              <label for="exam_date">Exam Date</label>
-              <input type="date" id="exam_date" />
-            </div>
-            <div class="field">
-              <label for="doctor_name">Doctor's Name</label>
-              <input type="text" id="doctor_name" placeholder="e.g. Dr. S. Molla" />
-            </div>
-            <div class="field">
-              <label for="referring_doctor">Referring Doctor</label>
-              <input type="text" id="referring_doctor" placeholder="e.g. Self / Dr. Name" />
-            </div>
-          </div>
+      <div class="kpi-card tilt-card kpi-amber">
+        <div class="kpi-top">
+          <span class="kpi-label">PENDING BALANCE DUE</span>
+          <span class="kpi-icon">⏳</span>
         </div>
-
-        <!-- Payment Details -->
-        <div class="form-section">
-          <div class="form-section-title">4. Payment Details (₹)</div>
-          <div class="grid-2">
-            <div class="field">
-              <label for="examination_fee">Examination Fee (₹) *</label>
-              <input type="number" id="examination_fee" min="0" step="0.01" required placeholder="0" />
-            </div>
-            <div class="field">
-              <label for="total_amount">Total Amount (₹) *</label>
-              <input type="number" id="total_amount" min="0" step="0.01" required placeholder="0" />
-            </div>
-          </div>
-          <div class="grid-3">
-            <div class="field">
-              <label for="paid_amount">Paid Amount (₹)</label>
-              <input type="number" id="paid_amount" min="0" step="0.01" placeholder="0" />
-            </div>
-            <div class="field">
-              <label for="due_amount">Due Amount (₹)</label>
-              <input type="number" id="due_amount" readonly placeholder="0" />
-            </div>
-            <div class="field">
-              <label for="payment_status">Payment Status</label>
-              <select id="payment_status">
-                <option value="PAID">PAID</option>
-                <option value="PENDING">PENDING</option>
-              </select>
-            </div>
-          </div>
-          <div class="quick-pay-row">
-            <button type="button" id="markFullPaidBtn" class="btn btn-soft-green btn-sm">✓ Mark Full Paid</button>
-            <button type="button" id="markUnpaidBtn" class="btn btn-soft-amber btn-sm">⏳ Mark Pending (₹0 Paid)</button>
-          </div>
-        </div>
-
-        <!-- Submit & Print Actions -->
-        <div class="form-actions">
-          <button type="submit" id="saveAndPrintBtn" class="btn btn-primary btn-lg">
-            🖨️ Save &amp; Print Bill
-          </button>
-          <button type="button" id="saveOnlyBtn" class="btn btn-secondary">
-            💾 Save Only
-          </button>
-          <button type="button" id="printOnlyBtn" class="btn btn-outline">
-            🖨️ Print Now
-          </button>
-          <button type="button" id="whatsappShareBtn" class="btn btn-whatsapp" title="Send Bill Summary on WhatsApp">
-            💬 WhatsApp
-          </button>
-        </div>
-      </form>
+        <strong id="kpiTotalDue" class="kpi-value mono">₹0.00</strong>
+        <span class="kpi-sub">Outstanding patient dues</span>
+      </div>
     </section>
 
-    <!-- RIGHT COLUMN: LIVE OFFICIAL RECEIPT PREVIEW (This prints!) -->
-    <section class="preview-column">
-      <div class="preview-toolbar no-print">
-        <div class="preview-title">
-          <strong>Live Official Receipt Preview</strong>
-          <span>Exact Print Layout • Enable "Background graphics" in Print dialog</span>
+    <!-- MAIN WORKSPACE -->
+    <section class="workspace">
+      <!-- LEFT: ULTRA-FAST BILLING STUDIO (Hidden on Print) -->
+      <div class="glass-panel form-panel no-print">
+        <div class="panel-header">
+          <div>
+            <h2 id="formModeTitle">Smart Invoice Studio</h2>
+            <p>Fill patient &amp; tests below — signature diagnostic invoice updates in real time.</p>
+          </div>
+          <button id="newBillBtn" type="button" class="btn btn-ghost">+ New Bill</button>
         </div>
-        <div class="print-size-selector">
-          <label for="paperSizeSelect">Paper:</label>
-          <select id="paperSizeSelect">
-            <option value="a5" selected>A5 (Clinic Standard)</option>
-            <option value="a4">A4 (Full Page)</option>
+
+        <form id="billingForm" autocomplete="off">
+          <input type="hidden" id="editId" value="" />
+
+          <!-- 1. INVOICE METADATA -->
+          <div class="form-card">
+            <div class="card-tag"><span class="step-num">01</span> INVOICE METADATA</div>
+            <div class="grid-3">
+              <div class="field">
+                <label for="receiptNo">Invoice / Bill No. *</label>
+                <input type="text" id="receiptNo" class="mono-input" required placeholder="HCDC-2026-0001" />
+              </div>
+              <div class="field">
+                <label for="receiptDate">Billing Date *</label>
+                <input type="date" id="receiptDate" required />
+              </div>
+              <div class="field">
+                <label for="billTime">Time</label>
+                <input type="text" id="billTime" placeholder="04:30 PM" />
+              </div>
+            </div>
+          </div>
+
+          <!-- 2. PATIENT PROFILE -->
+          <div class="form-card">
+            <div class="card-tag"><span class="step-num">02</span> PATIENT PROFILE</div>
+            <div class="grid-2">
+              <div class="field">
+                <label for="patientName">Patient Full Name *</label>
+                <input type="text" id="patientName" required placeholder="e.g. SABIKUNNAHAR KHATUN" />
+              </div>
+              <div class="field">
+                <label for="mobileNumber">Mobile / WhatsApp No.</label>
+                <input type="tel" id="mobileNumber" placeholder="10-digit mobile number" />
+              </div>
+            </div>
+            <div class="grid-3">
+              <div class="field">
+                <label for="age">Age (Years)</label>
+                <input type="text" id="age" placeholder="e.g. 28" />
+              </div>
+              <div class="field">
+                <label for="gender">Gender</label>
+                <select id="gender">
+                  <option value="">Select</option>
+                  <option value="M">Male (M)</option>
+                  <option value="F">Female (F)</option>
+                  <option value="O">Other (O)</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="referringDoctor">Referred By Doctor</label>
+                <input type="text" id="referringDoctor" placeholder="e.g. Dr. S. Dutta" />
+              </div>
+            </div>
+            <div class="grid-2">
+              <div class="field">
+                <label for="patientAddress">Patient Address</label>
+                <input type="text" id="patientAddress" placeholder="Village / Town / Area" />
+              </div>
+              <div class="field">
+                <label for="billedBy">Billed By (Counter Staff)</label>
+                <input type="text" id="billedBy" placeholder="e.g. Reception Desk" />
+              </div>
+            </div>
+          </div>
+
+          <!-- 3. DIAGNOSTIC INVESTIGATIONS -->
+          <div class="form-card">
+            <div class="card-head-row">
+              <div class="card-tag"><span class="step-num">03</span> INVESTIGATIONS &amp; CHARGES</div>
+              <button type="button" id="addTestRowBtn" class="btn btn-sm btn-accent">+ Add Row</button>
+            </div>
+
+            <div class="quick-tests" aria-label="1-Click Diagnostic Presets">
+              <button type="button" class="chip-btn" data-test="HB (Haemoglobin)" data-cat="HAEMATOLOGY" data-fee="80">+ HB ₹80</button>
+              <button type="button" class="chip-btn" data-test="CBC (Complete Blood Count)" data-cat="HAEMATOLOGY" data-fee="300">+ CBC ₹300</button>
+              <button type="button" class="chip-btn" data-test="Liver Function Test (LFT)" data-cat="BIOCHEMISTRY" data-fee="700">+ LFT ₹700</button>
+              <button type="button" class="chip-btn" data-test="Kidney Function Test (KFT)" data-cat="BIOCHEMISTRY" data-fee="650">+ KFT ₹650</button>
+              <button type="button" class="chip-btn" data-test="Lipid Profile" data-cat="BIOCHEMISTRY" data-fee="600">+ Lipid ₹600</button>
+              <button type="button" class="chip-btn" data-test="Glucose Fasting (Plasma)" data-cat="BIOCHEMISTRY" data-fee="50">+ Sugar F ₹50</button>
+              <button type="button" class="chip-btn" data-test="HbA1c (Glycosylated Hb)" data-cat="BIOCHEMISTRY" data-fee="450">+ HbA1c ₹450</button>
+              <button type="button" class="chip-btn" data-test="TSH (Thyroid Stimulating Hormone)" data-cat="HORMONE" data-fee="350">+ TSH ₹350</button>
+              <button type="button" class="chip-btn" data-test="Urine RE / ME" data-cat="PATHOLOGY" data-fee="150">+ Urine RE ₹150</button>
+              <button type="button" class="chip-btn" data-test="ECG (12-Lead Digital)" data-cat="CARDIOLOGY" data-fee="250">+ ECG ₹250</button>
+              <button type="button" class="chip-btn" data-test="USG Whole Abdomen" data-cat="RADIOLOGY" data-fee="900">+ USG ₹900</button>
+              <button type="button" class="chip-btn" data-test="Digital X-Ray Chest PA" data-cat="RADIOLOGY" data-fee="350">+ X-Ray ₹350</button>
+            </div>
+
+            <div class="test-col-headers">
+              <span>#</span>
+              <span>Investigation / Test Name</span>
+              <span>Report Date</span>
+              <span>Fee (₹)</span>
+              <span></span>
+            </div>
+            <div id="testRowsContainer" class="test-rows-container"></div>
+          </div>
+
+          <!-- 4. SETTLEMENT & PAYMENT -->
+          <div class="form-card">
+            <div class="card-tag"><span class="step-num">04</span> BILLING SETTLEMENT</div>
+            <div class="grid-3">
+              <div class="field">
+                <label for="grossAmount">Gross Total (₹)</label>
+                <input type="number" id="grossAmount" class="mono-input" readonly value="0.00" />
+              </div>
+              <div class="field">
+                <label for="discountAmount">Discount (₹)</label>
+                <input type="number" id="discountAmount" class="mono-input" min="0" step="0.01" value="0" />
+              </div>
+              <div class="field">
+                <label for="netAmount">Net Payable (₹)</label>
+                <input type="number" id="netAmount" class="mono-input highlight-input" readonly value="0.00" />
+              </div>
+            </div>
+
+            <div class="grid-3">
+              <div class="field">
+                <label for="paidAmount">Amount Received (₹)</label>
+                <div class="input-with-btn">
+                  <input type="number" id="paidAmount" class="mono-input" min="0" step="0.01" value="0" />
+                  <button type="button" id="fullPaidBtn" class="btn-inline" title="Mark Full Net Paid">FULL</button>
+                </div>
+              </div>
+              <div class="field">
+                <label for="dueAmount">Balance Due (₹)</label>
+                <input type="number" id="dueAmount" class="mono-input" readonly value="0.00" />
+              </div>
+              <div class="field">
+                <label for="paymentMode">Payment Mode</label>
+                <select id="paymentMode">
+                  <option value="CASH">Cash</option>
+                  <option value="UPI">UPI / PhonePe / GPay</option>
+                  <option value="CARD">Debit / Credit Card</option>
+                  <option value="MIXED">Cash + UPI</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="grid-2">
+              <div class="field">
+                <label for="paymentStatus">Payment Status</label>
+                <select id="paymentStatus">
+                  <option value="PAID">PAID IN FULL</option>
+                  <option value="PENDING">PENDING / BALANCE DUE</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="printSize">Print Sheet Size</label>
+                <select id="printSize">
+                  <option value="a5">A5 Executive (Half-A4 Standard)</option>
+                  <option value="a4">A4 Full Clinical Sheet</option>
+                </select>
+              </div>
+            </div>
+          </div>
+
+          <!-- PRIMARY ACTION BAR -->
+          <div class="form-actions">
+            <button type="submit" id="saveBtn" class="btn btn-primary btn-lg">💾 Save to Cloud</button>
+            <button type="button" id="savePrintBtn" class="btn btn-emerald btn-lg">🖨️ Save &amp; Direct Print</button>
+            <button type="button" id="whatsappBtn" class="btn btn-whatsapp btn-lg">💬 Send on WhatsApp</button>
+          </div>
+        </form>
+      </div>
+
+      <!-- RIGHT: ORIGINAL SIGNATURE DIAGNOSTIC INVOICE PREVIEW -->
+      <div class="glass-panel preview-panel">
+        <div class="preview-toolbar no-print">
+          <div>
+            <h2>Signature Official Invoice</h2>
+            <p>Original Fortune-500 clinical layout — zero clutter, razor-sharp print.</p>
+          </div>
+          <div class="preview-controls">
+            <div class="segmented-toggle" role="group" aria-label="Print Color Mode">
+              <button type="button" id="modeColorBtn" class="seg-btn active">Color Pro</button>
+              <button type="button" id="modeBwBtn" class="seg-btn">B&amp;W Laser</button>
+            </div>
+            <button type="button" id="printOnlyBtn" class="btn btn-primary">🖨️ Print</button>
+          </div>
+        </div>
+
+        <!-- ===============================================================
+             ORIGINAL SIGNATURE CLINICAL INVOICE (PRINT TARGET)
+             =============================================================== -->
+        <div id="receiptPrintArea" class="sig-invoice size-a5 theme-color">
+          <!-- Subtle Center Medical Crest Watermark -->
+          <div class="inv-watermark" aria-hidden="true">
+            <svg viewBox="0 0 120 120">
+              <circle cx="60" cy="60" r="52" fill="none" stroke="currentColor" stroke-width="4" />
+              <rect x="48" y="26" width="24" height="68" rx="4" fill="currentColor" />
+              <rect x="26" y="48" width="68" height="24" rx="4" fill="currentColor" />
+            </svg>
+          </div>
+
+          <!-- Top Signature Accent Bar -->
+          <div class="inv-accent-strip"></div>
+
+          <!-- EXECUTIVE HEADER -->
+          <div class="inv-header">
+            <div class="inv-brand-left">
+              <div class="inv-logo-frame">
+                <img src="logo.png" alt="Health Care Logo" class="inv-logo-img" onerror="this.style.display='none'; this.nextElementSibling.style.display='block';" />
+                <svg viewBox="0 0 110 110" class="inv-logo-svg" style="display:none;" aria-label="HEALTH CARE Logo">
+                  <circle cx="52" cy="56" r="42" fill="none" stroke="#0f4c81" stroke-width="5.5" stroke-dasharray="180 90" stroke-linecap="round" transform="rotate(-110 52 56)" />
+                  <path d="M18 74 C28 94, 58 100, 82 84 C66 87, 48 82, 32 67 Z" fill="#0d9488" />
+                  <rect x="41" y="26" width="22" height="48" rx="4" fill="#0f4c81" />
+                  <rect x="28" y="39" width="48" height="22" rx="4" fill="#0f4c81" />
+                  <polyline points="26,50 38,50 43,40 49,60 55,44 59,50 77,50" fill="none" stroke="#ffffff" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round" />
+                  <rect x="78" y="13" width="18" height="5.5" rx="1.5" fill="#0d9488" />
+                  <rect x="84.2" y="6.8" width="5.5" height="18" rx="1.5" fill="#0d9488" />
+                </svg>
+              </div>
+              <div class="inv-centre-copy">
+                <div class="inv-centre-name">HEALTH CARE <span>DIAGNOSTIC CENTRE</span></div>
+                <div class="inv-centre-tagline">ACCURATE PATHOLOGY &bull; RADIOLOGY &bull; PREVENTIVE CARE</div>
+                <div class="inv-centre-address">Rejinagar, Murshidabad (Near Traffic More), West Bengal</div>
+                <div class="inv-centre-contact">
+                  <span>Ph: +91 82509 28825 / +91 75479 70749</span>
+                  <span>&bull;</span>
+                  <span>mollausg@gmail.com</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="inv-doc-badge-col">
+              <div class="inv-doc-pill">OFFICIAL RECEIPT</div>
+              <div class="inv-doc-sub">BILL CUM MONEY RECEIPT</div>
+              <div class="inv-bill-no-box">
+                <span class="inv-meta-mini">INVOICE NO.</span>
+                <strong id="pBillNo" class="mono">HCDC-2026-0001</strong>
+              </div>
+            </div>
+          </div>
+
+          <!-- STRUCTURED PATIENT & VISIT CARDS -->
+          <div class="inv-info-grid">
+            <div class="inv-info-box">
+              <div class="inv-box-label">PATIENT INFORMATION</div>
+              <div class="inv-patient-name" id="pPatientName">—</div>
+              <div class="inv-kv-grid">
+                <div><span class="k">Age / Sex:</span> <strong id="pAgeGender">—</strong></div>
+                <div><span class="k">Mobile:</span> <strong id="pMobile">—</strong></div>
+                <div class="span-2"><span class="k">Address:</span> <span id="pAddress">—</span></div>
+              </div>
+            </div>
+
+            <div class="inv-info-box">
+              <div class="inv-box-label">VISIT &amp; BILLING DETAILS</div>
+              <div class="inv-kv-stack">
+                <div><span class="k">Date &amp; Time:</span> <strong id="pDateTime">—</strong></div>
+                <div><span class="k">Referred By:</span> <strong id="pReferredBy">Self</strong></div>
+                <div><span class="k">Payment Mode:</span> <strong id="pPayMode">CASH</strong></div>
+                <div><span class="k">Billed By:</span> <strong id="pBilledBy">Reception Desk</strong></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- CLINICAL INVESTIGATIONS TABLE -->
+          <table class="inv-table">
+            <thead>
+              <tr>
+                <th class="t-sl">#</th>
+                <th class="t-desc">Investigation / Test Description</th>
+                <th class="t-rep">Report Delivery</th>
+                <th class="t-amt">Amount (₹)</th>
+              </tr>
+            </thead>
+            <tbody id="pItemsBody">
+              <tr>
+                <td colspan="4" class="inv-empty">Add investigations on the left to generate your signature invoice</td>
+              </tr>
+            </tbody>
+          </table>
+
+          <!-- FINANCIAL SUMMARY + AUTHENTIC STAMP + QR VERIFICATION -->
+          <div class="inv-lower-grid">
+            <div class="inv-lower-left">
+              <div class="inv-words-card">
+                <span class="inv-words-label">AMOUNT IN WORDS</span>
+                <div class="inv-words-val" id="pAmountWords">Rupees Zero only</div>
+              </div>
+
+              <div class="inv-verify-row">
+                <div id="pQrBox" class="inv-qr-frame" title="Scan to verify receipt"></div>
+                <div class="inv-verify-copy">
+                  <div class="inv-verify-title">DIGITAL VERIFICATION QR</div>
+                  <p>Scan to verify Invoice No., Patient Name &amp; Payment Status.</p>
+                  <p class="inv-note-line">Please produce this receipt at the counter to collect reports.</p>
+                </div>
+              </div>
+            </div>
+
+            <div class="inv-lower-right">
+              <!-- Dynamic Authentic Rubber Stamp -->
+              <div id="pStatusStamp" class="inv-stamp stamp-paid">PAID</div>
+
+              <table class="inv-summary-table">
+                <tr>
+                  <td>Gross Total</td>
+                  <td class="mono" id="pTotalAmt">₹0.00</td>
+                </tr>
+                <tr id="pDiscountRow" style="display:none;">
+                  <td>Discount</td>
+                  <td class="mono" id="pDiscountAmt">-₹0.00</td>
+                </tr>
+                <tr class="sum-net">
+                  <td>Net Payable</td>
+                  <td class="mono" id="pNetAmt">₹0.00</td>
+                </tr>
+                <tr>
+                  <td>Amount Paid</td>
+                  <td class="mono" id="pPaidAmt">₹0.00</td>
+                </tr>
+                <tr class="sum-due">
+                  <td>Balance Due</td>
+                  <td class="mono" id="pDueAmt">₹0.00</td>
+                </tr>
+              </table>
+
+              <div class="inv-signature">
+                <div class="inv-sig-line"></div>
+                <span>Authorised Signatory</span>
+                <small>HEALTH CARE Diagnostic Centre</small>
+              </div>
+            </div>
+          </div>
+
+          <!-- SIGNATURE DEVELOPER & QUALITY FOOTER -->
+          <div class="inv-footer">
+            <span>Computer generated clinical receipt &bull; Wish you a speedy recovery</span>
+            <span class="inv-dev-credit">System by <strong>Asmamul</strong> (@asmamul.07)</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SAVED BILLS REGISTER WITH EXCEL CSV EXPORT (Hidden on Print) -->
+    <section class="glass-panel history-panel no-print">
+      <div class="panel-header history-head">
+        <div>
+          <h2>Cloud Billing Register</h2>
+          <p>Instant search, 1-click reprint, settlement updates, and Excel/CSV report export.</p>
+        </div>
+        <div class="filter-bar">
+          <input type="search" id="searchInput" placeholder="Search bill, patient, mobile, doctor..." />
+          <select id="statusFilter">
+            <option value="ALL">All Status</option>
+            <option value="PAID">Paid Only</option>
+            <option value="PENDING">Pending Due</option>
           </select>
+          <input type="date" id="dateFilter" title="Filter by Date" />
+          <button type="button" id="clearFilterBtn" class="btn btn-ghost">Reset</button>
+          <button type="button" id="exportCsvBtn" class="btn btn-accent">📊 Export Excel (CSV)</button>
         </div>
       </div>
 
-      <!-- PRINTABLE RECEIPT SHEET (Always pure white & official colors) -->
-      <div class="receipt-stage">
-        <article id="printableReceipt" class="receipt-paper size-a5">
-          <!-- Top Curved Decorative Wave -->
-          <div class="receipt-top-right-wave">
-            <div class="tagline">
-              Your Health,<br />Our Priority
-            </div>
-          </div>
-
-          <!-- Header Branding -->
-          <div class="rcp-header">
-            <div class="rcp-logo-wrap">
-              <svg viewBox="0 0 100 100" class="rcp-logo-svg" aria-label="HEALTH CARE Logo">
-                <defs>
-                  <linearGradient id="blueGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-                    <stop offset="0%" stop-color="#0f6bb5" />
-                    <stop offset="100%" stop-color="#19427a" />
-                  </linearGradient>
-                </defs>
-                <circle cx="50" cy="50" r="45" fill="#ffffff" stroke="url(#blueGrad)" stroke-width="4.5" />
-                <path d="M50 11 A39 39 0 0 1 88 58 C82 72 68 84 52 87 C65 80 76 68 78 52 A32 32 0 0 0 50 18 Z" fill="#185e9e" />
-                <path d="M39 24 H61 V39 H76 V61 H61 V76 H39 V61 H24 V39 H39 Z" fill="#1b75bc" />
-                <polyline points="22,50 35,50 42,35 49,64 56,43 62,50 78,50" fill="none" stroke="#ffffff" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round" />
-                <circle cx="80" cy="49" r="3.5" fill="#ffffff" />
-              </svg>
-            </div>
-            <div class="rcp-brand-text">
-              <div class="rcp-brand-main">
-                <span class="brand-health">HEALTH</span>
-                <span class="brand-care">CARE</span>
-              </div>
-              <div class="rcp-brand-sub">Diagnostic Centre</div>
-            </div>
-          </div>
-
-          <div class="rcp-left-wave-accent"></div>
-
-          <!-- Center Title Pill -->
-          <div class="rcp-title-pill-wrap">
-            <div class="rcp-title-pill">BILL PAYMENT RECEIPT</div>
-          </div>
-
-          <!-- Receipt No & Date -->
-          <div class="rcp-meta-row">
-            <div class="rcp-meta-item">
-              <span class="rcp-meta-label">Receipt No.:</span>
-              <span class="rcp-meta-line" id="pv_receipt_no">HCDC-2026-0001</span>
-            </div>
-            <div class="rcp-meta-item rcp-meta-date">
-              <span class="rcp-meta-label">Date:</span>
-              <span class="rcp-meta-line" id="pv_receipt_date">--/--/----</span>
-            </div>
-          </div>
-
-          <!-- SECTION 1: PATIENT INFORMATION -->
-          <div class="rcp-section">
-            <div class="rcp-sec-tab">
-              <span class="rcp-sec-icon">
-                <svg viewBox="0 0 24 24" width="15" height="15" fill="#143d73">
-                  <circle cx="12" cy="8" r="4"></circle>
-                  <path d="M4 20c0-4 3.6-7 8-7s8 3 8 7"></path>
-                </svg>
-              </span>
-              <span>PATIENT INFORMATION</span>
-            </div>
-            <div class="rcp-sec-box">
-              <div class="rcp-row">
-                <span class="rcp-lbl">Patient Name</span>
-                <span class="rcp-colon">:</span>
-                <span class="rcp-val" id="pv_patient_name"></span>
-              </div>
-              <div class="rcp-row rcp-row-split">
-                <div class="rcp-split-left">
-                  <span class="rcp-lbl">Gender</span>
-                  <span class="rcp-colon">:</span>
-                  <span class="rcp-val" id="pv_gender"></span>
-                </div>
-                <div class="rcp-split-right">
-                  <span class="rcp-lbl-inline">Age :</span>
-                  <span class="rcp-val" id="pv_age"></span>
-                </div>
-              </div>
-              <div class="rcp-row">
-                <span class="rcp-lbl">Mobile Number</span>
-                <span class="rcp-colon">:</span>
-                <span class="rcp-val" id="pv_mobile_number"></span>
-              </div>
-              <div class="rcp-row">
-                <span class="rcp-lbl">Patient Address</span>
-                <span class="rcp-colon">:</span>
-                <span class="rcp-val" id="pv_patient_address"></span>
-              </div>
-            </div>
-          </div>
-
-          <!-- SECTION 2: EXAMINATION DETAILS -->
-          <div class="rcp-section">
-            <div class="rcp-sec-tab">
-              <span class="rcp-sec-icon">
-                <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="#143d73" stroke-width="2.2">
-                  <path d="M6 18h12"></path>
-                  <path d="M12 18v-4"></path>
-                  <path d="M9 4l4 4-3 3-4-4z"></path>
-                  <path d="M13 8a5 5 0 0 1 1 9"></path>
-                </svg>
-              </span>
-              <span>EXAMINATION DETAILS</span>
-            </div>
-            <div class="rcp-sec-box">
-              <div class="rcp-row">
-                <span class="rcp-lbl">Exam Name</span>
-                <span class="rcp-colon">:</span>
-                <span class="rcp-val" id="pv_exam_name"></span>
-              </div>
-              <div class="rcp-row">
-                <span class="rcp-lbl">Exam Date</span>
-                <span class="rcp-colon">:</span>
-                <span class="rcp-val" id="pv_exam_date"></span>
-              </div>
-              <div class="rcp-row">
-                <span class="rcp-lbl">Doctor's Name</span>
-                <span class="rcp-colon">:</span>
-                <span class="rcp-val" id="pv_doctor_name"></span>
-              </div>
-              <div class="rcp-row">
-                <span class="rcp-lbl">Referring Doctor</span>
-                <span class="rcp-colon">:</span>
-                <span class="rcp-val" id="pv_referring_doctor"></span>
-              </div>
-            </div>
-          </div>
-
-          <!-- SECTION 3: PAYMENT DETAILS -->
-          <div class="rcp-section">
-            <div class="rcp-sec-tab">
-              <span class="rcp-sec-icon rcp-rupee-icon">₹</span>
-              <span>PAYMENT DETAILS</span>
-            </div>
-            <div class="rcp-sec-box">
-              <div class="rcp-row rcp-pay-row">
-                <span class="rcp-lbl">Examination Fee</span>
-                <span class="rcp-colon">:</span>
-                <span class="rcp-rs">₹</span>
-                <span class="rcp-val rcp-money" id="pv_examination_fee">0.00</span>
-              </div>
-              <div class="rcp-row rcp-pay-row">
-                <span class="rcp-lbl">Total Amount</span>
-                <span class="rcp-colon">:</span>
-                <span class="rcp-rs">₹</span>
-                <span class="rcp-val rcp-money rcp-bold" id="pv_total_amount">0.00</span>
-              </div>
-              <div class="rcp-row rcp-pay-row">
-                <span class="rcp-lbl">Paid Amount</span>
-                <span class="rcp-colon">:</span>
-                <span class="rcp-rs">₹</span>
-                <span class="rcp-val rcp-money" id="pv_paid_amount">0.00</span>
-              </div>
-              <div class="rcp-row rcp-pay-row">
-                <span class="rcp-lbl">Due Amount</span>
-                <span class="rcp-colon">:</span>
-                <span class="rcp-rs">₹</span>
-                <span class="rcp-val rcp-money" id="pv_due_amount">0.00</span>
-              </div>
-              <div class="rcp-row rcp-status-row">
-                <span class="rcp-lbl">Payment Status</span>
-                <span class="rcp-colon">:</span>
-                <span class="rcp-status-pill" id="pv_payment_status">PAID</span>
-              </div>
-            </div>
-          </div>
-
-          <!-- 3-COLUMN CONTACT FOOTER -->
-          <div class="rcp-info-grid">
-            <div class="rcp-info-col">
-              <div class="rcp-info-head">
-                <span class="rcp-info-icon">📍</span>
-                <span class="rcp-info-pill">CENTRE ADDRESS</span>
-              </div>
-              <p class="rcp-info-text">
-                <strong>HEALTH CARE Diagnostic Centre</strong><br />
-                Rejinagar, Murshidabad<br />
-                (Near Traffic More)
-              </p>
-            </div>
-
-            <div class="rcp-info-col rcp-info-mid">
-              <div class="rcp-info-head">
-                <span class="rcp-info-icon">📞</span>
-                <span class="rcp-info-pill">CONTACT DETAILS</span>
-              </div>
-              <p class="rcp-info-text">
-                Phone 1: +91 82509 28825<br />
-                Phone 2: +91 75479 70749<br />
-                Email: mollausg@gmail.com
-              </p>
-            </div>
-
-            <div class="rcp-info-col">
-              <div class="rcp-info-head">
-                <span class="rcp-info-icon">🎧</span>
-                <span class="rcp-info-pill">CUSTOMER SUPPORT</span>
-              </div>
-              <p class="rcp-info-text">
-                Response Time:<br />
-                24–48 Business Hours
-              </p>
-            </div>
-          </div>
-
-          <!-- THANK YOU RIBBON -->
-          <div class="rcp-thankyou">
-            Thank you for choosing HEALTH CARE Diagnostic Centre.
-          </div>
-
-          <!-- BOTTOM SIGNATURE + SUBTLE CORNER DEVELOPER CREDIT -->
-          <div class="rcp-bottom-bar">
-            <div class="rcp-bottom-wave"></div>
-            <div class="rcp-dev-corner">Developed by Asmamul • @asmamul.07</div>
-            <div class="rcp-signature">
-              <div class="rcp-sig-line">
-                <span>Authorized Signature:</span>
-                <span class="rcp-sig-blank"></span>
-              </div>
-              <div class="rcp-sig-dept">Billing &amp; Reception Department</div>
-            </div>
-          </div>
-        </article>
+      <div class="table-wrap">
+        <table class="history-table">
+          <thead>
+            <tr>
+              <th>Invoice &amp; Time</th>
+              <th>Patient Details</th>
+              <th>Investigations</th>
+              <th>Settlement</th>
+              <th>Status</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody id="historyTableBody">
+            <tr><td colspan="6" class="empty-cell">Syncing live records from Cloudflare D1...</td></tr>
+          </tbody>
+        </table>
       </div>
     </section>
   </main>
 
-  <!-- SAVED RECEIPTS HISTORY SECTION (Hidden during Print) -->
-  <section class="panel history-panel no-print">
-    <div class="history-header">
-      <div>
-        <h2>Saved Bills &amp; Patient History</h2>
-        <p class="panel-desc">Permanently stored in Cloudflare D1 Cloud Database (auto-syncs across devices).</p>
+  <!-- EXECUTIVE DEVELOPER SHOWCASE FOOTER (Hidden on Print) -->
+  <footer class="pro-footer no-print">
+    <div class="pro-footer-inner">
+      <div class="footer-left">
+        <strong>HEALTH CARE Diagnostic Centre</strong> &bull; Rejinagar, Murshidabad (Near Traffic More)
       </div>
-      <div class="history-controls">
-        <input type="text" id="searchInput" class="search-input" placeholder="Search Receipt No, Patient, Mobile, Exam..." />
-        <select id="statusFilter" class="filter-select">
-          <option value="ALL">All Status</option>
-          <option value="PAID">PAID Only</option>
-          <option value="PENDING">PENDING Only</option>
-        </select>
-        <input type="date" id="dateFilter" class="filter-select" title="Filter by Date" />
-        <button type="button" id="todayFilterBtn" class="btn btn-outline btn-sm">Today</button>
-        <button type="button" id="clearFiltersBtn" class="btn btn-outline btn-sm">Reset</button>
-        <button type="button" id="exportCsvBtn" class="btn btn-soft-green btn-sm">⬇ Export Excel CSV</button>
-      </div>
-    </div>
-
-    <div class="table-wrap">
-      <table class="records-table">
-        <thead>
-          <tr>
-            <th>Receipt No.</th>
-            <th>Date</th>
-            <th>Patient Details</th>
-            <th>Examination &amp; Doctor</th>
-            <th>Total</th>
-            <th>Paid</th>
-            <th>Due</th>
-            <th>Status</th>
-            <th>Actions</th>
-          </tr>
-        </thead>
-        <tbody id="recordsTableBody">
-          <tr>
-            <td colspan="9" class="empty-cell">Loading saved receipts...</td>
-          </tr>
-        </tbody>
-      </table>
-    </div>
-  </section>
-
-  <!-- APP FOOTER WITH DEVELOPER BRANDING (Hidden during Print) -->
-  <footer class="app-footer no-print">
-    <div class="footer-inner">
-      <div class="footer-brand">
-        <strong>HEALTH CARE Diagnostic Centre</strong> — Rejinagar, Murshidabad (Near Traffic More)
-      </div>
-      <div class="footer-dev">
-        <span>Developed by <strong>Asmamul</strong> (Asmamul Developer)</span>
-        <span class="sep">•</span>
-        <a href="https://instagram.com/asmamul.07" target="_blank" rel="noopener noreferrer" class="ig-link">
-          Instagram: @asmamul.07
-        </a>
+      <div class="footer-right">
+        <span>Crafted with precision by <strong>Asmamul</strong></span>
+        <button type="button" id="footerDevBtn" class="footer-hire-btn">Contact Developer (@asmamul.07) ↗</button>
       </div>
     </div>
   </footer>
 
-  <!-- DEVELOPER SUPPORT MODAL (Hidden during Print) -->
-  <div id="supportModal" class="modal-backdrop no-print" hidden>
-    <div class="modal-card">
-      <button type="button" id="closeSupportBtn" class="modal-close" aria-label="Close">&times;</button>
-      <div class="dev-avatar">A</div>
-      <h3>Asmamul Developer Support</h3>
-      <p class="dev-tagline">Designed &amp; Developed by <strong>Asmamul</strong></p>
-      <p class="dev-desc">
-        Need technical support, custom billing features, printer alignment help, or website updates for HEALTH CARE Diagnostic Centre? Connect directly on Instagram.
-      </p>
-      <div class="dev-handle-box">
-        <span>Official Instagram:</span>
-        <strong>@asmamul.07</strong>
+  <!-- DEVELOPER CONTACT & SHOWCASE MODAL (Hidden on Print) -->
+  <div id="devModal" class="modal-backdrop no-print" aria-hidden="true">
+    <div class="dev-modal-card" role="dialog" aria-modal="true" aria-labelledby="devModalTitle">
+      <button type="button" id="closeDevModalBtn" class="modal-close" aria-label="Close">×</button>
+      <div class="dev-avatar-ring"><span>AS</span></div>
+      <div class="dev-verified-tag">VERIFIED FULL-STACK DEVELOPER</div>
+      <h3 id="devModalTitle">Asmamul Sk</h3>
+      <p class="dev-bio">Full-Stack Web, Billing Software &amp; Cloud Systems Architect. Want a custom billing portal, business website, or mobile app like this?</p>
+
+      <div class="dev-stats-row">
+        <div><strong>Edge Cloud</strong><span>Cloudflare D1</span></div>
+        <div><strong>60 FPS UI</strong><span>Pro Max Design</span></div>
+        <div><strong>Direct Print</strong><span>A4 / A5 Ready</span></div>
       </div>
-      <div class="modal-actions">
-        <a href="https://instagram.com/asmamul.07" target="_blank" rel="noopener noreferrer" class="btn btn-instagram">
-          Message @asmamul.07 on Instagram
+
+      <div class="dev-links">
+        <a href="https://instagram.com/asmamul.07" target="_blank" rel="noopener noreferrer" class="dev-link-btn dev-ig">
+          📸 Instagram — @asmamul.07
         </a>
-        <button type="button" id="copyHandleBtn" class="btn btn-outline">
-          Copy @asmamul.07
-        </button>
+        <a href="https://g.dev/asmamul" target="_blank" rel="noopener noreferrer" class="dev-link-btn dev-gdev">
+          💻 Google Developer Profile — g.dev/asmamul
+        </a>
       </div>
     </div>
   </div>
 
-  <!-- TOAST NOTIFICATION -->
-  <div id="toast" class="toast no-print" hidden></div>
+  <div id="toast" class="toast no-print" role="status" aria-live="polite"></div>
 
-  <script src="app.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js" defer></script>
+  <script src="app.js" defer></script>
 </body>
 </html>
