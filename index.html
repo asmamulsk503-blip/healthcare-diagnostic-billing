@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=4" />
+  <link rel="stylesheet" href="styles.css?v=5" />
 </head>
 <body class="dark">
   <!-- SUBTLE AMBIENT BACKGROUND (Hidden on Print) -->
@@ -53,6 +53,10 @@
           <span class="status-dot"></span>
           <span id="dbStatusText">Connecting...</span>
         </div>
+        <button id="openUpiSettingsBtn" type="button" class="upi-setup-btn" title="Configure Clinic UPI ID">
+          <span class="upi-dot" id="upiConfigDot"></span>
+          <span>UPI Setup</span>
+        </button>
         <button id="themeToggleBtn" type="button" class="glass-icon-btn" title="Switch Light / Dark Mode" aria-label="Toggle theme">☀️</button>
       </div>
     </div>
@@ -214,7 +218,11 @@
 
           <!-- 4. PAYMENT SUMMARY -->
           <div class="form-card">
-            <div class="card-tag"><span class="step-num">04</span> PAYMENT SUMMARY</div>
+            <div class="card-head-row">
+              <div class="card-tag"><span class="step-num">04</span> PAYMENT SUMMARY</div>
+              <button type="button" id="showUpiQrBtn" class="btn btn-sm btn-upi">Show UPI QR</button>
+            </div>
+
             <div class="grid-3">
               <div class="field">
                 <label for="grossAmount">Total Amount (₹)</label>
@@ -389,7 +397,7 @@
             </tbody>
           </table>
 
-          <!-- SUMMARY + STAMP + QR -->
+          <!-- SUMMARY + STAMP + SMART QR -->
           <div class="inv-lower-grid">
             <div class="inv-lower-left">
               <div class="inv-words-card">
@@ -398,10 +406,10 @@
               </div>
 
               <div class="inv-verify-row">
-                <div id="pQrBox" class="inv-qr-frame" title="Scan to verify receipt"></div>
+                <div id="pQrBox" class="inv-qr-frame" title="Receipt QR Code"></div>
                 <div class="inv-verify-copy">
-                  <div class="inv-verify-title">RECEIPT VERIFICATION QR</div>
-                  <p>Scan to verify Invoice No., Patient Name &amp; Payment Status.</p>
+                  <div class="inv-verify-title" id="pQrTitle">RECEIPT VERIFICATION QR</div>
+                  <p id="pQrDesc">Scan to verify Invoice No., Patient Name &amp; Payment Status.</p>
                   <p class="inv-note-line">Please produce this receipt at the counter to collect reports.</p>
                 </div>
               </div>
@@ -441,7 +449,7 @@
             </div>
           </div>
 
-          <!-- CLEAN OFFICIAL RECEIPT FOOTER (No Developer Branding on Print) -->
+          <!-- CLEAN OFFICIAL RECEIPT FOOTER -->
           <div class="inv-footer">
             <span>Computer generated clinical receipt</span>
             <span>Thank you &bull; Wish you good health</span>
@@ -503,7 +511,59 @@
     </div>
   </footer>
 
-  <!-- CLEAN DEVELOPER CONTACT MODAL (Hidden on Print) -->
+  <!-- DYNAMIC UPI PAYMENT QR MODAL (Hidden on Print) -->
+  <div id="upiPayModal" class="modal-backdrop no-print" aria-hidden="true">
+    <div class="upi-modal-card" role="dialog" aria-modal="true" aria-labelledby="upiPayModalTitle">
+      <button type="button" id="closeUpiPayModalBtn" class="modal-close" aria-label="Close">×</button>
+      <div class="upi-modal-badge">SCAN &amp; PAY VIA UPI</div>
+      <h3 id="upiPayModalTitle">HEALTH CARE Diagnostic Centre</h3>
+      <p class="upi-modal-meta" id="upiPayMeta">Invoice HCDC-2026-0001 &bull; Patient</p>
+
+      <div class="upi-amount-box">
+        <span id="upiPayAmountLabel">AMOUNT TO PAY</span>
+        <strong id="upiPayAmountValue" class="mono">₹0.00</strong>
+      </div>
+
+      <div class="upi-qr-stage">
+        <div id="upiModalQrBox" class="upi-modal-qr"></div>
+      </div>
+
+      <div class="upi-id-pill" id="upiPayIdDisplay">UPI ID: —</div>
+      <div class="upi-apps-strip">PhonePe &bull; Google Pay &bull; Paytm &bull; BHIM UPI</div>
+
+      <div class="upi-modal-actions">
+        <button type="button" id="confirmUpiPaidBtn" class="btn btn-emerald">Payment Received — Mark Paid</button>
+        <button type="button" id="editUpiFromPayBtn" class="btn btn-ghost">Change UPI ID</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- UPI SETTINGS MODAL (Hidden on Print) -->
+  <div id="upiSettingsModal" class="modal-backdrop no-print" aria-hidden="true">
+    <div class="upi-settings-card" role="dialog" aria-modal="true" aria-labelledby="upiSettingsTitle">
+      <button type="button" id="closeUpiSettingsBtn" class="modal-close" aria-label="Close">×</button>
+      <div class="upi-modal-badge">CLINIC PAYMENT SETUP</div>
+      <h3 id="upiSettingsTitle">Configure Clinic UPI ID</h3>
+      <p class="upi-settings-sub">Enter the clinic's Merchant UPI ID (PhonePe Business, Paytm Business, or GPay Business). Saved across all connected devices.</p>
+
+      <form id="upiSettingsForm" autocomplete="off">
+        <div class="field" style="text-align:left; margin-bottom:12px;">
+          <label for="upiIdInput">Merchant UPI ID *</label>
+          <input type="text" id="upiIdInput" class="mono-input" placeholder="e.g. healthcare.rejinagar@ybl" />
+        </div>
+        <div class="field" style="text-align:left; margin-bottom:16px;">
+          <label for="upiNameInput">Payee Display Name</label>
+          <input type="text" id="upiNameInput" placeholder="HEALTH CARE DIAGNOSTIC CENTRE" />
+        </div>
+        <div class="upi-modal-actions">
+          <button type="submit" class="btn btn-primary">Save UPI Settings</button>
+          <button type="button" id="clearUpiBtn" class="btn btn-ghost">Clear UPI ID</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- DEVELOPER CONTACT MODAL (Hidden on Print) -->
   <div id="devModal" class="modal-backdrop no-print" aria-hidden="true">
     <div class="dev-modal-card" role="dialog" aria-modal="true" aria-labelledby="devModalTitle">
       <button type="button" id="closeDevModalBtn" class="modal-close" aria-label="Close">×</button>
@@ -532,6 +592,6 @@
   <div id="toast" class="toast no-print" role="status" aria-live="polite"></div>
 
   <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js" defer></script>
-  <script src="app.js?v=4" defer></script>
+  <script src="app.js?v=5" defer></script>
 </body>
 </html>

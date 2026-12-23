@@ -1,7 +1,7 @@
 /**
- * HEALTH CARE Diagnostic Centre — Enterprise Billing & Direct Print API
- * Cloudflare Workers + Cloudflare D1 (Zero-Downtime Auto-Migration)
- * Architected & Developed by Asmamul (@asmamul.07) | g.dev/asmamul
+ * HEALTH CARE Diagnostic Centre — Billing & Direct Print Backend
+ * Cloudflare Workers + D1 Database (Auto-Migrating Schema + Settings Sync)
+ * Developed by Asmamul (@asmamul.07)
  */
 
 const CORS_HEADERS = {
@@ -49,6 +49,14 @@ async function ensureSchema(db) {
       due_amount REAL NOT NULL DEFAULT 0,
       payment_status TEXT NOT NULL DEFAULT 'PENDING',
       created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    )
+  `).run();
+
+  await db.prepare(`
+    CREATE TABLE IF NOT EXISTS app_settings (
+      key TEXT PRIMARY KEY,
+      value TEXT NOT NULL DEFAULT '',
       updated_at TEXT NOT NULL DEFAULT (datetime('now'))
     )
   `).run();
@@ -138,6 +146,7 @@ export default {
     const pathname = url.pathname.replace(/\/+$/, "");
     const action = (url.searchParams.get("action") || "").trim().toLowerCase();
 
+    // 1. Health check
     if (request.method === "GET" && (pathname === "/api/health" || (pathname === "/api/receipts" && action === "health"))) {
       if (!env || !env.DB) return jsonResponse({ ok: false, database: "unbound" }, 200);
       try {
@@ -146,7 +155,6 @@ export default {
         return jsonResponse({
           ok: true,
           database: "connected",
-          engine: "Cloudflare D1 Edge SQL",
           total_receipts: countRow ? countRow.total : 0
         }, 200);
       } catch (err) {
@@ -154,10 +162,50 @@ export default {
       }
     }
 
+    // 2. App Settings (UPI ID & Payee Name synced across all devices)
+    if (pathname === "/api/settings") {
+      if (!env || !env.DB) return jsonResponse({ error: "Database unavailable." }, 503);
+      try {
+        await ensureSchema(env.DB);
+
+        if (request.method === "GET") {
+          const { results } = await env.DB.prepare("SELECT key, value FROM app_settings").all();
+          const settings = {};
+          for (const row of (results || [])) {
+            settings[row.key] = row.value;
+          }
+          return jsonResponse({ settings });
+        }
+
+        if (request.method === "PUT" || request.method === "POST") {
+          const body = await request.json();
+          const upi_id = String(body.upi_id ?? "").trim();
+          const upi_name = String(body.upi_name ?? "HEALTH CARE DIAGNOSTIC CENTRE").trim() || "HEALTH CARE DIAGNOSTIC CENTRE";
+
+          await env.DB.prepare(`
+            INSERT INTO app_settings (key, value, updated_at) VALUES ('upi_id', ?, datetime('now'))
+            ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = datetime('now')
+          `).bind(upi_id).run();
+
+          await env.DB.prepare(`
+            INSERT INTO app_settings (key, value, updated_at) VALUES ('upi_name', ?, datetime('now'))
+            ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = datetime('now')
+          `).bind(upi_name).run();
+
+          return jsonResponse({ message: "Settings saved.", settings: { upi_id, upi_name } });
+        }
+
+        return jsonResponse({ error: "Method not allowed." }, 405);
+      } catch (err) {
+        return jsonResponse({ error: err.message || "Settings error." }, 500);
+      }
+    }
+
+    // 3. Receipts CRUD
     const idMatch = pathname.match(/^\/api\/receipts\/(\d+)$/);
     const isReceiptsRoot = pathname === "/api/receipts";
     if (!isReceiptsRoot && !idMatch) return new Response("Not Found", { status: 404 });
-    if (!env || !env.DB) return jsonResponse({ error: "Cloudflare D1 database binding 'DB' is missing." }, 503);
+    if (!env || !env.DB) return jsonResponse({ error: "Database unavailable." }, 503);
 
     try {
       await ensureSchema(env.DB);

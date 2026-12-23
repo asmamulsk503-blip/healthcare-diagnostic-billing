@@ -5,12 +5,15 @@
 
 const LOCAL_STORAGE_KEY = "hcdc_receipts_cache_v3";
 const STAFF_STORAGE_KEY = "hcdc_last_billed_by";
+const UPI_SETTINGS_KEY = "hcdc_upi_settings_v1";
 
 const state = {
   isLiveDb: false,
   receipts: [],
   nextSeq: 1,
-  lastQrText: ""
+  lastQrText: "",
+  upiId: "",
+  upiName: "HEALTH CARE DIAGNOSTIC CENTRE"
 };
 
 const $ = (id) => document.getElementById(id);
@@ -79,6 +82,144 @@ function numberToIndianWords(amount) {
   if (n) parts.push(threeDigits(n));
 
   return `Rupees ${parts.join(" ")} only`;
+}
+
+// =========================================
+// UPI PAYMENT ENGINE (SETTINGS + DYNAMIC QR)
+// =========================================
+function buildUpiUri(amount, billNo, patientName) {
+  if (!state.upiId) return "";
+  const amt = Math.max(0, Number(amount) || 0).toFixed(2);
+  const note = `Bill ${billNo || ""}${patientName && patientName !== "—" ? " - " + patientName.slice(0, 24) : ""}`.trim();
+  const params = new URLSearchParams({
+    pa: state.upiId,
+    pn: state.upiName || "HEALTH CARE DIAGNOSTIC CENTRE",
+    cu: "INR",
+    tn: note
+  });
+  if (Number(amt) > 0) params.set("am", amt);
+  return `upi://pay?${params.toString()}`;
+}
+
+function updateUpiDot() {
+  const dot = $("upiConfigDot");
+  if (!dot) return;
+  dot.classList.toggle("configured", Boolean(state.upiId));
+}
+
+function loadLocalUpiSettings() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(UPI_SETTINGS_KEY) || "{}");
+    if (saved.upi_id) state.upiId = String(saved.upi_id).trim();
+    if (saved.upi_name) state.upiName = String(saved.upi_name).trim();
+  } catch (_) {}
+  updateUpiDot();
+}
+
+function saveLocalUpiSettings() {
+  localStorage.setItem(UPI_SETTINGS_KEY, JSON.stringify({
+    upi_id: state.upiId,
+    upi_name: state.upiName
+  }));
+  updateUpiDot();
+}
+
+async function syncUpiSettingsFromServer() {
+  loadLocalUpiSettings();
+  if (!state.isLiveDb) return;
+  try {
+    const res = await fetch("/api/settings", { cache: "no-store" });
+    if (!res.ok) return;
+    const data = await res.json();
+    if (data && data.settings) {
+      if (data.settings.upi_id !== undefined) state.upiId = String(data.settings.upi_id).trim();
+      if (data.settings.upi_name) state.upiName = String(data.settings.upi_name).trim();
+      saveLocalUpiSettings();
+      updateLivePreview();
+    }
+  } catch (_) {}
+}
+
+async function persistUpiSettings(upiId, upiName) {
+  state.upiId = String(upiId || "").trim();
+  state.upiName = String(upiName || "").trim() || "HEALTH CARE DIAGNOSTIC CENTRE";
+  saveLocalUpiSettings();
+
+  if (state.isLiveDb) {
+    try {
+      await fetch("/api/settings", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ upi_id: state.upiId, upi_name: state.upiName })
+      });
+    } catch (_) {}
+  }
+
+  state.lastQrText = "";
+  updateLivePreview();
+}
+
+function openUpiSettingsModal() {
+  $("upiIdInput").value = state.upiId || "";
+  $("upiNameInput").value = state.upiName || "HEALTH CARE DIAGNOSTIC CENTRE";
+  $("upiSettingsModal").classList.add("open");
+  $("upiSettingsModal").setAttribute("aria-hidden", "false");
+  setTimeout(() => $("upiIdInput").focus(), 100);
+}
+
+function closeUpiSettingsModal() {
+  $("upiSettingsModal").classList.remove("open");
+  $("upiSettingsModal").setAttribute("aria-hidden", "true");
+}
+
+function openUpiPayModal() {
+  if (!state.upiId) {
+    showToast("Add the clinic's UPI ID first to generate payment QR");
+    openUpiSettingsModal();
+    return;
+  }
+
+  const net = Number($("netAmount").value) || 0;
+  const due = Number($("dueAmount").value) || 0;
+  const payable = due > 0 ? due : net;
+
+  if (payable <= 0) {
+    showToast("Add tests with a fee first to generate UPI QR");
+    return;
+  }
+
+  const billNo = $("receiptNo").value.trim() || "HCDC-2026-0001";
+  const patientName = $("patientName").value.trim() || "Walk-in Patient";
+  const upiUri = buildUpiUri(payable, billNo, patientName);
+
+  $("upiPayModalTitle").textContent = state.upiName || "HEALTH CARE DIAGNOSTIC CENTRE";
+  $("upiPayMeta").textContent = `Invoice ${billNo} • ${patientName}`;
+  $("upiPayAmountLabel").textContent = due > 0 && due < net ? "BALANCE DUE TO PAY" : "TOTAL AMOUNT TO PAY";
+  $("upiPayAmountValue").textContent = formatINR(payable);
+  $("upiPayIdDisplay").textContent = `UPI ID: ${state.upiId}`;
+
+  const qrContainer = $("upiModalQrBox");
+  qrContainer.innerHTML = "";
+  if (typeof window.QRCode === "function") {
+    new window.QRCode(qrContainer, {
+      text: upiUri,
+      width: 210,
+      height: 210,
+      colorDark: "#0b2545",
+      colorLight: "#ffffff",
+      correctLevel: window.QRCode.CorrectLevel.M
+    });
+  } else {
+    qrContainer.innerHTML = `<span style="color:#0f172a;font-size:12px;">QR library loading...</span>`;
+  }
+
+  $("upiPayModal").classList.add("open");
+  $("upiPayModal").setAttribute("aria-hidden", "false");
+}
+
+function closeUpiPayModal() {
+  $("upiPayModal").classList.remove("open");
+  $("upiPayModal").setAttribute("aria-hidden", "true");
 }
 
 // =========================================
@@ -180,7 +321,7 @@ function recalculateTotals(autoSyncPaid = false) {
 }
 
 // =========================================
-// LIVE RECEIPT PREVIEW
+// LIVE RECEIPT PREVIEW + SMART QR
 // =========================================
 function updateLivePreview() {
   const billNo = $("receiptNo").value.trim() || "HCDC-2026-0001";
@@ -257,7 +398,17 @@ function updateLivePreview() {
   sheet.classList.toggle("size-a5", $("printSize").value === "a5");
   sheet.classList.toggle("size-a4", $("printSize").value === "a4");
 
-  const qrPayload = `HEALTH CARE DIAGNOSTIC|${billNo}|${patientName}|Net:${formatMoney(net)}|Paid:${formatMoney(paid)}|Status:${status}`;
+  // Smart QR: If UPI ID is configured and Balance Due > 0, print a scannable Pay Due UPI QR!
+  let qrPayload = "";
+  if (state.upiId && due > 0) {
+    qrPayload = buildUpiUri(due, billNo, patientName);
+    $("pQrTitle").textContent = `SCAN TO PAY DUE (${formatINR(due)})`;
+    $("pQrDesc").textContent = `Pay via PhonePe / GPay / Paytm • UPI: ${state.upiId}`;
+  } else {
+    qrPayload = `HEALTH CARE DIAGNOSTIC|${billNo}|${patientName}|Net:${formatMoney(net)}|Paid:${formatMoney(paid)}|Status:${status}`;
+    $("pQrTitle").textContent = "RECEIPT VERIFICATION QR";
+    $("pQrDesc").textContent = "Scan to verify Invoice No., Patient Name & Payment Status.";
+  }
   renderQrCode(qrPayload);
 }
 
@@ -270,8 +421,8 @@ function renderQrCode(text) {
     try {
       new window.QRCode(box, {
         text,
-        width: 58,
-        height: 58,
+        width: 60,
+        height: 60,
         colorDark: "#0b2545",
         colorLight: "#ffffff",
         correctLevel: window.QRCode.CorrectLevel.L
@@ -688,6 +839,7 @@ function shareOnWhatsApp() {
     `Net Payable: *₹${formatMoney(p.total_amount)}*`,
     `Amount Paid: ₹${formatMoney(p.paid_amount)} (${p.payment_mode})`,
     `Balance Due: ₹${formatMoney(p.due_amount)} [*${p.payment_status}*]`,
+    state.upiId && p.due_amount > 0 ? `Pay Due via UPI ID: *${state.upiId}*` : "",
     `------------------------------`,
     `Please show this receipt when collecting your reports.`
   ].filter(Boolean).join("\n");
@@ -719,6 +871,7 @@ function escapeAttr(str) {
 // =========================================
 document.addEventListener("DOMContentLoaded", async () => {
   startLiveClock();
+  loadLocalUpiSettings();
 
   const savedTheme = localStorage.getItem("hcdc_theme_v3");
   if (savedTheme === "light") {
@@ -749,13 +902,57 @@ document.addEventListener("DOMContentLoaded", async () => {
     $("modeColorBtn").classList.remove("active");
   });
 
-  const openModal = () => { $("devModal")?.classList.add("open"); $("devModal")?.setAttribute("aria-hidden", "false"); };
-  const closeModal = () => { $("devModal")?.classList.remove("open"); $("devModal")?.setAttribute("aria-hidden", "true"); };
-  $("openDevModalBtn")?.addEventListener("click", openModal);
-  $("footerDevBtn")?.addEventListener("click", openModal);
-  $("closeDevModalBtn")?.addEventListener("click", closeModal);
-  $("devModal")?.addEventListener("click", (e) => { if (e.target === $("devModal")) closeModal(); });
+  // Developer Modal
+  const openDevModal = () => { $("devModal")?.classList.add("open"); $("devModal")?.setAttribute("aria-hidden", "false"); };
+  const closeDevModal = () => { $("devModal")?.classList.remove("open"); $("devModal")?.setAttribute("aria-hidden", "true"); };
+  $("footerDevBtn")?.addEventListener("click", openDevModal);
+  $("closeDevModalBtn")?.addEventListener("click", closeDevModal);
+  $("devModal")?.addEventListener("click", (e) => { if (e.target === $("devModal")) closeDevModal(); });
 
+  // UPI Settings Modal
+  $("openUpiSettingsBtn")?.addEventListener("click", openUpiSettingsModal);
+  $("closeUpiSettingsBtn")?.addEventListener("click", closeUpiSettingsModal);
+  $("upiSettingsModal")?.addEventListener("click", (e) => { if (e.target === $("upiSettingsModal")) closeUpiSettingsModal(); });
+
+  $("upiSettingsForm")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const idVal = $("upiIdInput").value.trim();
+    const nameVal = $("upiNameInput").value.trim() || "HEALTH CARE DIAGNOSTIC CENTRE";
+    if (!idVal || !idVal.includes("@")) {
+      showToast("Please enter a valid UPI ID (e.g. name@bank)");
+      $("upiIdInput").focus();
+      return;
+    }
+    await persistUpiSettings(idVal, nameVal);
+    closeUpiSettingsModal();
+    showToast("Clinic UPI ID saved!");
+  });
+
+  $("clearUpiBtn")?.addEventListener("click", async () => {
+    await persistUpiSettings("", "HEALTH CARE DIAGNOSTIC CENTRE");
+    closeUpiSettingsModal();
+    showToast("UPI ID cleared");
+  });
+
+  // UPI Payment QR Modal
+  $("showUpiQrBtn")?.addEventListener("click", openUpiPayModal);
+  $("closeUpiPayModalBtn")?.addEventListener("click", closeUpiPayModal);
+  $("upiPayModal")?.addEventListener("click", (e) => { if (e.target === $("upiPayModal")) closeUpiPayModal(); });
+
+  $("editUpiFromPayBtn")?.addEventListener("click", () => {
+    closeUpiPayModal();
+    openUpiSettingsModal();
+  });
+
+  $("confirmUpiPaidBtn")?.addEventListener("click", () => {
+    $("paymentMode").value = "UPI";
+    $("paidAmount").value = $("netAmount").value;
+    recalculateTotals(false);
+    closeUpiPayModal();
+    showToast("Marked as Paid via UPI — click Save Bill to record");
+  });
+
+  // Live Preview Bindings
   ["receiptNo", "receiptDate", "billTime", "patientName", "age", "gender",
    "mobileNumber", "referringDoctor", "patientAddress", "billedBy", "paymentMode", "paymentStatus", "printSize"
   ].forEach((id) => {
@@ -810,11 +1007,16 @@ document.addEventListener("DOMContentLoaded", async () => {
       e.preventDefault();
       saveBill(false);
     }
-    if (e.key === "Escape") closeModal();
+    if (e.key === "Escape") {
+      closeDevModal();
+      closeUpiPayModal();
+      closeUpiSettingsModal();
+    }
   });
 
   resetForm();
   await checkDatabaseHealth();
+  await syncUpiSettingsFromServer();
   await loadReceipts();
   updateLivePreview();
 });
