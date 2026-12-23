@@ -1,9 +1,9 @@
 /**
- * HEALTH CARE Diagnostic Centre — Pro Max Clinical Billing Engine
- * Architected & Developed by Asmamul (@asmamul.07) | g.dev/asmamul
+ * HEALTH CARE Diagnostic Centre — Billing & Receipt Portal
+ * Developed by Asmamul (@asmamul.07) | g.dev/asmamul
  */
 
-const LOCAL_STORAGE_KEY = "hcdc_promax_receipts_v3";
+const LOCAL_STORAGE_KEY = "hcdc_receipts_cache_v3";
 const STAFF_STORAGE_KEY = "hcdc_last_billed_by";
 
 const state = {
@@ -53,7 +53,7 @@ function showToast(msg) {
   toast.textContent = msg;
   toast.classList.add("show");
   clearTimeout(toast._timer);
-  toast._timer = setTimeout(() => toast.classList.remove("show"), 2900);
+  toast._timer = setTimeout(() => toast.classList.remove("show"), 2800);
 }
 
 function numberToIndianWords(amount) {
@@ -93,7 +93,7 @@ function addTestRow(name = "", reportOn = "", charge = "", category = "DIAGNOSTI
 
   row.innerHTML = `
     <span class="test-idx">1</span>
-    <input type="text" class="row-name" placeholder="Investigation / Test Name" value="${escapeAttr(name)}" />
+    <input type="text" class="row-name" placeholder="Test / Investigation Name" value="${escapeAttr(name)}" />
     <input type="date" class="row-date" value="${escapeAttr(defaultReportDate)}" title="Report Delivery Date" />
     <input type="number" class="row-charge mono-input" min="0" step="0.01" placeholder="Fee" value="${charge !== "" ? escapeAttr(charge) : ""}" />
     <button type="button" class="remove-row-btn" title="Remove row">×</button>
@@ -180,7 +180,7 @@ function recalculateTotals(autoSyncPaid = false) {
 }
 
 // =========================================
-// SIGNATURE LIVE INVOICE PREVIEW
+// LIVE RECEIPT PREVIEW
 // =========================================
 function updateLivePreview() {
   const billNo = $("receiptNo").value.trim() || "HCDC-2026-0001";
@@ -216,7 +216,7 @@ function updateLivePreview() {
 
   const tbody = $("pItemsBody");
   if (items.length === 0) {
-    tbody.innerHTML = `<tr><td colspan="4" class="inv-empty">Add investigations on the left to generate your signature invoice</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="4" class="inv-empty">Add tests on the left to preview the official receipt</td></tr>`;
   } else {
     tbody.innerHTML = items.map((it, i) => `
       <tr>
@@ -244,7 +244,6 @@ function updateLivePreview() {
   $("pDueAmt").textContent = formatINR(due);
   $("pAmountWords").textContent = numberToIndianWords(net);
 
-  // Authentic Stamp
   const stamp = $("pStatusStamp");
   if (status === "PAID" && due <= 0) {
     stamp.textContent = "PAID";
@@ -254,12 +253,10 @@ function updateLivePreview() {
     stamp.className = "inv-stamp stamp-due";
   }
 
-  // Paper size
   const sheet = $("receiptPrintArea");
   sheet.classList.toggle("size-a5", $("printSize").value === "a5");
   sheet.classList.toggle("size-a4", $("printSize").value === "a4");
 
-  // QR Code Verification Payload
   const qrPayload = `HEALTH CARE DIAGNOSTIC|${billNo}|${patientName}|Net:${formatMoney(net)}|Paid:${formatMoney(paid)}|Status:${status}`;
   renderQrCode(qrPayload);
 }
@@ -273,8 +270,8 @@ function renderQrCode(text) {
     try {
       new window.QRCode(box, {
         text,
-        width: 60,
-        height: 60,
+        width: 58,
+        height: 58,
         colorDark: "#0b2545",
         colorLight: "#ffffff",
         correctLevel: window.QRCode.CorrectLevel.L
@@ -286,7 +283,7 @@ function renderQrCode(text) {
 }
 
 // =========================================
-// CLOUDFLARE D1 SYNC & OFFLINE FALLBACK
+// LIVE SERVER SYNC & OFFLINE FALLBACK
 // =========================================
 function setDbBadge(mode) {
   const badge = $("dbStatusBadge");
@@ -294,10 +291,10 @@ function setDbBadge(mode) {
   badge.className = "status-pill";
   if (mode === "live") {
     badge.classList.add("status-live");
-    text.textContent = "Cloudflare D1 Live";
+    text.textContent = "Online";
   } else {
     badge.classList.add("status-offline");
-    text.textContent = "Local Offline Mode";
+    text.textContent = "Offline";
   }
 }
 
@@ -348,7 +345,7 @@ async function loadReceipts() {
       }
       return;
     } catch (_) {
-      showToast("Sync warning — showing offline cache");
+      showToast("Connection issue — showing saved local bills");
     }
   }
 
@@ -422,7 +419,7 @@ function parseReceiptItems(r) {
 function renderHistoryTable(list) {
   const tbody = $("historyTableBody");
   if (!list || list.length === 0) {
-    tbody.innerHTML = `<tr><td colspan="6" class="empty-cell">No bills recorded yet. Create your first signature invoice above!</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="6" class="empty-cell">No saved bills yet. Create your first bill above.</td></tr>`;
     return;
   }
 
@@ -494,7 +491,7 @@ async function saveBill(printAfter = false) {
     return false;
   }
   if (!payload.items || payload.items.length === 0) {
-    showToast("Please add at least one Investigation / Test");
+    showToast("Please add at least one test");
     return false;
   }
 
@@ -512,10 +509,10 @@ async function saveBill(printAfter = false) {
       });
       const data = await res.json();
       if (!res.ok) {
-        showToast(data.error || "Could not save invoice");
+        showToast(data.error || "Could not save bill");
         return false;
       }
-      showToast(editId ? "✅ Invoice updated in Cloudflare D1" : "✅ Invoice saved to Cloudflare D1");
+      showToast(editId ? "Bill updated successfully" : "Bill saved successfully");
       await loadReceipts();
       if (printAfter) setTimeout(() => window.print(), 240);
       if (!editId && !printAfter) resetForm();
@@ -535,7 +532,7 @@ async function saveBill(printAfter = false) {
     list.unshift({ id: newId, ...payload, items_json: JSON.stringify(payload.items) });
   }
   saveLocalReceipts(list);
-  showToast("Saved locally (Offline Mode)");
+  showToast("Bill saved locally (Offline)");
   await loadReceipts();
   if (printAfter) setTimeout(() => window.print(), 240);
   if (!editId && !printAfter) resetForm();
@@ -547,8 +544,8 @@ window.loadBillIntoForm = function(id, printNow = false) {
   if (!r) return;
 
   $("editId").value = r.id;
-  $("formModeTitle").textContent = `Editing Invoice: ${r.receipt_no}`;
-  $("saveBtn").textContent = "💾 Update Invoice";
+  $("formModeTitle").textContent = `Editing Bill: ${r.receipt_no}`;
+  $("saveBtn").textContent = "Update Bill";
 
   $("receiptNo").value = r.receipt_no || "";
   $("receiptDate").value = r.receipt_date || todayISO();
@@ -581,7 +578,7 @@ window.markBillPaid = async function(id) {
       body: JSON.stringify({ paid_amount: r.total_amount, payment_status: "PAID" })
     });
     if (res.ok) {
-      showToast(`✅ Marked ${r.receipt_no} as PAID`);
+      showToast(`Marked ${r.receipt_no} as PAID`);
       loadReceipts();
     }
   } else {
@@ -598,18 +595,18 @@ window.markBillPaid = async function(id) {
 };
 
 window.deleteBill = async function(id) {
-  if (!confirm("Permanently delete this patient invoice?")) return;
+  if (!confirm("Delete this bill receipt permanently?")) return;
   if (state.isLiveDb) {
     const res = await fetch(`/api/receipts/${id}`, { method: "DELETE" });
     if (res.ok) {
-      showToast("Invoice deleted");
+      showToast("Bill deleted");
       if ($("editId").value === String(id)) resetForm();
       loadReceipts();
     }
   } else {
     const list = getLocalReceipts().filter((x) => String(x.id) !== String(id));
     saveLocalReceipts(list);
-    showToast("Invoice deleted");
+    showToast("Bill deleted");
     if ($("editId").value === String(id)) resetForm();
     loadReceipts();
   }
@@ -617,8 +614,8 @@ window.deleteBill = async function(id) {
 
 function resetForm() {
   $("editId").value = "";
-  $("formModeTitle").textContent = "Smart Invoice Studio";
-  $("saveBtn").textContent = "💾 Save to Cloud";
+  $("formModeTitle").textContent = "New Bill Receipt";
+  $("saveBtn").textContent = "Save Bill";
   $("receiptNo").value = generateBillNo(state.nextSeq);
   $("receiptDate").value = todayISO();
   $("billTime").value = currentTime12h();
@@ -664,7 +661,7 @@ function exportBillsToCSV() {
   a.click();
   document.body.removeChild(a);
   URL.revokeObjectURL(url);
-  showToast("📊 Excel / CSV register exported!");
+  showToast("CSV report downloaded");
 }
 
 function shareOnWhatsApp() {
@@ -678,20 +675,20 @@ function shareOnWhatsApp() {
     `*HEALTH CARE DIAGNOSTIC CENTRE*`,
     `Rejinagar, Murshidabad (Near Traffic More)`,
     `Ph: +91 82509 28825 / +91 75479 70749`,
-    `━━━━━━━━━━━━━━━━━━`,
+    `------------------------------`,
     `*OFFICIAL BILL CUM MONEY RECEIPT*`,
     `Invoice No: *${p.receipt_no}*`,
     `Date: ${formatDateDisplay(p.receipt_date)} | ${p.bill_time}`,
     `Patient: *${p.patient_name}*`,
     p.referring_doctor ? `Referred By: ${p.referring_doctor}` : "",
-    `━━━━━━━━━━━━━━━━━━`,
-    `*Investigations:*`,
+    `------------------------------`,
+    `*Tests:*`,
     testsText,
-    `━━━━━━━━━━━━━━━━━━`,
+    `------------------------------`,
     `Net Payable: *₹${formatMoney(p.total_amount)}*`,
     `Amount Paid: ₹${formatMoney(p.paid_amount)} (${p.payment_mode})`,
     `Balance Due: ₹${formatMoney(p.due_amount)} [*${p.payment_status}*]`,
-    `━━━━━━━━━━━━━━━━━━`,
+    `------------------------------`,
     `Please show this receipt when collecting your reports.`
   ].filter(Boolean).join("\n");
 
@@ -703,10 +700,10 @@ function shareOnWhatsApp() {
 function startLiveClock() {
   const tick = () => {
     const el = $("liveClockPill");
-    if (el) el.textContent = new Date().toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: true }).toUpperCase();
+    if (el) el.textContent = new Date().toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", hour12: true }).toUpperCase();
   };
   tick();
-  setInterval(tick, 1000);
+  setInterval(tick, 10000);
 }
 
 function escapeHtml(str) {
@@ -723,7 +720,6 @@ function escapeAttr(str) {
 document.addEventListener("DOMContentLoaded", async () => {
   startLiveClock();
 
-  // Default Dark Pro Max; honor saved preference
   const savedTheme = localStorage.getItem("hcdc_theme_v3");
   if (savedTheme === "light") {
     document.body.classList.remove("dark");
@@ -739,7 +735,6 @@ document.addEventListener("DOMContentLoaded", async () => {
     $("themeToggleBtn").textContent = isDark ? "☀️" : "🌙";
   });
 
-  // Color Pro vs B&W Laser Invoice Toggle
   $("modeColorBtn").addEventListener("click", () => {
     $("receiptPrintArea").classList.add("theme-color");
     $("receiptPrintArea").classList.remove("theme-bw");
@@ -754,15 +749,13 @@ document.addEventListener("DOMContentLoaded", async () => {
     $("modeColorBtn").classList.remove("active");
   });
 
-  // Developer Showcase Modal
-  const openModal = () => { $("devModal").classList.add("open"); $("devModal").setAttribute("aria-hidden", "false"); };
-  const closeModal = () => { $("devModal").classList.remove("open"); $("devModal").setAttribute("aria-hidden", "true"); };
-  $("openDevModalBtn").addEventListener("click", openModal);
-  $("footerDevBtn").addEventListener("click", openModal);
-  $("closeDevModalBtn").addEventListener("click", closeModal);
-  $("devModal").addEventListener("click", (e) => { if (e.target === $("devModal")) closeModal(); });
+  const openModal = () => { $("devModal")?.classList.add("open"); $("devModal")?.setAttribute("aria-hidden", "false"); };
+  const closeModal = () => { $("devModal")?.classList.remove("open"); $("devModal")?.setAttribute("aria-hidden", "true"); };
+  $("openDevModalBtn")?.addEventListener("click", openModal);
+  $("footerDevBtn")?.addEventListener("click", openModal);
+  $("closeDevModalBtn")?.addEventListener("click", closeModal);
+  $("devModal")?.addEventListener("click", (e) => { if (e.target === $("devModal")) closeModal(); });
 
-  // Reactive Preview Bindings
   ["receiptNo", "receiptDate", "billTime", "patientName", "age", "gender",
    "mobileNumber", "referringDoctor", "patientAddress", "billedBy", "paymentMode", "paymentStatus", "printSize"
   ].forEach((id) => {
@@ -802,7 +795,6 @@ document.addEventListener("DOMContentLoaded", async () => {
   $("whatsappBtn").addEventListener("click", shareOnWhatsApp);
   $("exportCsvBtn").addEventListener("click", exportBillsToCSV);
 
-  // Filters
   $("searchInput").addEventListener("input", () => loadReceipts());
   $("statusFilter").addEventListener("change", () => loadReceipts());
   $("dateFilter").addEventListener("change", () => loadReceipts());
@@ -813,7 +805,6 @@ document.addEventListener("DOMContentLoaded", async () => {
     loadReceipts();
   });
 
-  // Keyboard shortcuts for desktop counter speed (Ctrl+S save)
   document.addEventListener("keydown", (e) => {
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
       e.preventDefault();

@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css" />
+  <link rel="stylesheet" href="styles.css?v=4" />
 </head>
 <body class="dark">
   <!-- SUBTLE AMBIENT BACKGROUND (Hidden on Print) -->
@@ -54,9 +54,6 @@
           <span id="dbStatusText">Connecting...</span>
         </div>
         <button id="themeToggleBtn" type="button" class="glass-icon-btn" title="Switch Light / Dark Mode" aria-label="Toggle theme">☀️</button>
-        <button id="openDevModalBtn" type="button" class="dev-cta-btn">
-          <span>By Asmamul</span>
-        </button>
       </div>
     </div>
   </header>
@@ -444,10 +441,10 @@
             </div>
           </div>
 
-          <!-- RECEIPT FOOTER -->
+          <!-- CLEAN OFFICIAL RECEIPT FOOTER (No Developer Branding on Print) -->
           <div class="inv-footer">
-            <span>Computer generated receipt &bull; Wish you good health</span>
-            <span class="inv-dev-credit">Developed by <strong>Asmamul</strong> (@asmamul.07)</span>
+            <span>Computer generated clinical receipt</span>
+            <span>Thank you &bull; Wish you good health</span>
           </div>
         </div>
       </div>
@@ -493,7 +490,7 @@
     </section>
   </main>
 
-  <!-- CLEAN FOOTER (Hidden on Print) -->
+  <!-- CLEAN FOOTER WITH ONLY ONE DEVELOPER CONTACT LINK (Hidden on Print) -->
   <footer class="pro-footer no-print">
     <div class="pro-footer-inner">
       <div class="footer-left">
@@ -535,6 +532,6 @@
   <div id="toast" class="toast no-print" role="status" aria-live="polite"></div>
 
   <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js" defer></script>
-  <script src="app.js" defer></script>
+  <script src="app.js?v=4" defer></script>
 </body>
 </html>
